@@ -7,6 +7,7 @@ import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Dataset } from "@/lib/recruiter/types";
 import { useFileLink } from "./FileLinkContext";
 import FileLinkSettings from "./FileLinkSettings";
+import StorageStatus from "./StorageStatus";
 import { Button, Card, useToast } from "./ui";
 import { useBackup } from "./useBackup";
 
@@ -113,6 +114,7 @@ Liên kết với file ${fileLink.fileName} sẽ được gỡ, để dữ liệ
           </div>
         )}
         <FileLinkSettings />
+        <StorageStatus />
       </div>
     </Card>
   );

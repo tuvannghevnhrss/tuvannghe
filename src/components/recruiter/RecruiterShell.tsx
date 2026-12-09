@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { backupStatus } from "@/lib/recruiter/backup";
+import { countUnbackedUp, shouldShowWelcome } from "@/lib/recruiter/onboarding";
 import { toIsoDate } from "@/lib/recruiter/dates";
 import { createLocalStore } from "@/lib/recruiter/store/localStore";
 import type { RecruiterStore } from "@/lib/recruiter/store/RecruiterStore";
@@ -14,6 +15,8 @@ import { AiConfigProvider } from "./AiConfigContext";
 import { CandidateDrawerProvider } from "./CandidateDrawer";
 import { CvQueueProvider } from "./cvQueue";
 import { FileLinkProvider, useFileLink } from "./FileLinkContext";
+import SafariBanner from "./SafariBanner";
+import WelcomeDialog from "./WelcomeDialog";
 import { Button, ToastProvider } from "./ui";
 import { useBackup } from "./useBackup";
 
@@ -84,7 +87,10 @@ function Frame({ children }: { children: ReactNode }) {
   const { data, meta, error } = useRecruiterData();
   const { backup, busy } = useBackup();
   const fileLink = useFileLink();
-  const status = meta ? backupStatus(meta, toIsoDate(new Date())) : null;
+  const [welcomed, setWelcomed] = useState(false);
+  const changed = data && meta ? countUnbackedUp(data, meta) : 0;
+  const status = meta ? backupStatus(meta, toIsoDate(new Date()), changed) : null;
+  const showWelcome = !!data && !!meta && !welcomed && shouldShowWelcome(meta, data.settings);
 
   return (
     // sm:pt-4 bù phần thanh đầu trang cao 80px trong khi layout gốc chỉ chừa 64px
@@ -128,9 +134,11 @@ function Frame({ children }: { children: ReactNode }) {
           </Button>
         </div>
 
+        <SafariBanner />
+
         {status?.overdue && (
           <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 print:hidden">
-            Đã hơn 7 ngày bạn chưa sao lưu. Dữ liệu chỉ nằm trong trình duyệt của máy này, hãy bấm <b>Sao lưu Excel</b>.
+            {status.reason === "count" ? `Có ${status.changed} hồ sơ mới hoặc đã sửa chưa sao lưu.` : "Đã hơn 7 ngày bạn chưa sao lưu."} Dữ liệu chỉ nằm trong trình duyệt của máy này, hãy bấm <b>Sao lưu Excel</b>.
           </div>
         )}
         {(fileLink.status === "needs-permission" || fileLink.status === "error") && (
@@ -145,6 +153,7 @@ function Frame({ children }: { children: ReactNode }) {
 
         {children}
       </div>
+      {showWelcome && data && <WelcomeDialog settings={data.settings} onDone={() => setWelcomed(true)} />}
     </div>
   );
 }

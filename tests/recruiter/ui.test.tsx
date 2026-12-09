@@ -26,8 +26,16 @@ vi.mock("next/navigation", () => ({
 }));
 
 let userId = "";
-beforeEach(() => {
+async function signedUp(id: string) {
+  // đã qua màn hình chào: biết "Tôi là" và đã có dữ liệu riêng
+  const store = await createLocalStore({ userId: id });
+  await store.saveSettings({ currentUserName: "Tester", companyName: "Công ty ABC" });
+  store.close();
+}
+
+beforeEach(async () => {
   userId = crypto.randomUUID();
+  await signedUp(userId);
   search = "";
   push.mockClear();
   vi.stubGlobal("confirm", () => true);
@@ -386,6 +394,109 @@ describe("giao diện nhà tuyển dụng", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Đóng vị trí?" }));
     await waitFor(async () => expect((await store.get("jobs", id))?.status).toBe("Đã đóng"));
     store.close();
+  });
+
+  describe("bảo vệ dữ liệu local", () => {
+    it("màn hình chào: bắt buộc nhập 'Tôi là', không đóng được, hoàn tất thì lưu và không hiện lại", async () => {
+      userId = crypto.randomUUID(); // người dùng mới
+      mount(<SettingsPage />);
+      const dialog = within(await screen.findByRole("dialog", { name: "Chào mừng" }));
+      const next = dialog.getByRole("button", { name: "Tiếp tục" }) as HTMLButtonElement;
+      expect(next.disabled).toBe(true);
+
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+      fireEvent.mouseDown(screen.getByRole("dialog").parentElement!);
+      expect(screen.getByRole("dialog", { name: "Chào mừng" })).toBeTruthy();
+
+      type(/Tôi là/, "Nguyễn Văn An", dialog);
+      type("Tên công ty", "ACME", dialog);
+      click("Tiếp tục", dialog);
+      expect(dialog.getByText(/Dữ liệu ứng viên nằm trong trình duyệt/)).toBeTruthy();
+      expect(dialog.queryByText(/Liên kết file Excel/)).toBeNull(); // trình duyệt giả lập không hỗ trợ
+      click("Tiếp tục", dialog);
+      fireEvent.click(dialog.getByRole("radio", { name: /Tự động bằng API key/ }));
+      click("Hoàn tất", dialog);
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      const store = await inspect();
+      expect(await store.getSettings()).toMatchObject({ currentUserName: "Nguyễn Văn An", companyName: "ACME" });
+      expect((await store.getSettings()).staff).toContain("Nguyễn Văn An");
+      expect((await store.getMeta()).pristine).toBe(false);
+      expect(JSON.parse(localStorage.getItem(aiConfigKey(userId)) ?? "{}").mode).toBe("api");
+      store.close();
+      cleanup();
+
+      mount(<SettingsPage />);
+      await screen.findByLabelText("Tên công ty");
+      expect(screen.queryByRole("dialog", { name: "Chào mừng" })).toBeNull();
+    });
+
+    it("'Bỏ qua' ở bước AI giữ nguyên cách dùng AI hiện tại", async () => {
+      userId = crypto.randomUUID();
+      localStorage.setItem(aiConfigKey(userId), JSON.stringify({ mode: "api", provider: "gemini" }));
+      mount(<SettingsPage />);
+      const dialog = within(await screen.findByRole("dialog", { name: "Chào mừng" }));
+      type(/Tôi là/, "Lan", dialog);
+      click("Tiếp tục", dialog);
+      click("Tiếp tục", dialog);
+      click("Bỏ qua", dialog);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(JSON.parse(localStorage.getItem(aiConfigKey(userId)) ?? "{}")).toMatchObject({ mode: "api", provider: "gemini" });
+    });
+
+    it("trạng thái lưu trữ: báo 'Không', dung lượng, và cho xin lại", async () => {
+      const persist = vi.fn(async () => false);
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        storage: { persisted: async () => false, estimate: async () => ({ usage: 5 * 1024 * 1024, quota: 2 * 1024 ** 3 }), persist },
+      });
+      mount(<SettingsPage />);
+      const box = within(await screen.findByLabelText("Trạng thái lưu trữ"));
+      expect(box.getByText("Không")).toBeTruthy();
+      expect(box.getByText(/5 MB/)).toBeTruthy();
+      const asked = persist.mock.calls.length; // khung ứng dụng đã xin một lần khi mở
+      click("Thử xin lại", box);
+      await waitFor(() => expect(persist).toHaveBeenCalledTimes(asked + 1));
+      await box.findByText(/vẫn chưa đồng ý/);
+    });
+
+    it("trạng thái lưu trữ: đã được đồng ý thì không hiện hướng dẫn", async () => {
+      vi.stubGlobal("navigator", { ...navigator, storage: { persisted: async () => true, estimate: async () => ({ usage: 1024, quota: 1e9 }), persist: async () => true } });
+      mount(<SettingsPage />);
+      const box = within(await screen.findByLabelText("Trạng thái lưu trữ"));
+      expect(box.getByText("Có")).toBeTruthy();
+      expect(box.queryByRole("button", { name: "Thử xin lại" })).toBeNull();
+    });
+
+    it("banner Safari: hiện, đóng được và nhớ 30 ngày; trình duyệt khác không hiện", async () => {
+      const agent = (userAgent: string, maxTouchPoints = 0) => vi.stubGlobal("navigator", { ...navigator, userAgent, maxTouchPoints });
+      agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15");
+      mount(<SettingsPage />);
+      const banner = await screen.findByText(/Safari có thể tự xóa dữ liệu/);
+      expect(banner).toBeTruthy();
+      click("Đã hiểu");
+      expect(screen.queryByText(/Safari có thể tự xóa dữ liệu/)).toBeNull();
+      cleanup();
+
+      mount(<SettingsPage />);
+      await screen.findByLabelText("Tên công ty");
+      expect(screen.queryByText(/Safari có thể tự xóa dữ liệu/)).toBeNull();
+      cleanup();
+
+      localStorage.clear();
+      agent("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/126.0 Safari/537.36");
+      mount(<SettingsPage />);
+      await screen.findByLabelText("Tên công ty");
+      expect(screen.queryByText(/Safari có thể tự xóa dữ liệu/)).toBeNull();
+    });
+
+    it("nhắc sao lưu khi có hơn 20 hồ sơ mới chưa sao lưu", async () => {
+      const store = await inspect();
+      for (let i = 0; i < 21; i++) await store.upsert("candidates", { fullName: `Ứng viên ${i}` });
+      mount(<SettingsPage />);
+      expect((await screen.findByText(/21 hồ sơ mới hoặc đã sửa chưa sao lưu/)).textContent).toContain("hãy bấm Sao lưu Excel");
+      store.close();
+    });
   });
 
   it("Kanban: chuyển vào cột kết thúc thì hỏi lý do, hủy thì giữ nguyên", async () => {
