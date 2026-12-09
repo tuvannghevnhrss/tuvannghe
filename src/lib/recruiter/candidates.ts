@@ -1,0 +1,59 @@
+/** Quy tắc nghiệp vụ khi thay đổi hồ sơ ứng viên — dùng chung cho mọi cài đặt RecruiterStore. */
+import { isTerminal } from "./constants";
+import type { Activity, ActivityType, Candidate, Status } from "./types";
+
+/** Thứ tự các dòng nhật ký được ghi trong cùng một giây. */
+const SAME_SECOND_ORDER: Record<ActivityType, number> = { created: 0, update: 1, note: 2, message: 3, status: 4 };
+
+export const compareActivities = (a: Activity, b: Activity) =>
+  a.at.localeCompare(b.at) || SAME_SECOND_ORDER[a.type] - SAME_SECOND_ORDER[b.type];
+
+/** Đổi trạng thái, tự điền ngày offer / ngày nhận việc và lý do. */
+export function applyStatus(candidate: Candidate, status: Status, note: string, today: string): Candidate {
+  const next = { ...candidate, status };
+  if (status === "Gửi offer" && !next.offerDate) next.offerDate = today;
+  if (status === "Đã nhận việc" && !next.startDate) next.startDate = today;
+  if (isTerminal(status) && note) next.reason = note;
+  return next;
+}
+
+/** Nhãn các trường người dùng sửa được, dùng khi ghi nhật ký "Cập nhật". */
+const FIELD_LABELS: Partial<Record<keyof Candidate, string>> = {
+  fullName: "Họ tên",
+  phone: "SĐT",
+  email: "Email",
+  jobId: "Vị trí",
+  source: "Nguồn",
+  owner: "Phụ trách",
+  receivedDate: "Ngày nhận CV",
+  aiScore: "Điểm AI",
+  aiGrade: "Xếp loại",
+  yearsExp: "Số năm kinh nghiệm",
+  skills: "Kỹ năng",
+  recentCompany: "Công ty gần nhất",
+  aiSummary: "Tóm tắt",
+  strengths: "Điểm mạnh",
+  toClarify: "Cần làm rõ",
+  requirementCheck: "Đánh giá yêu cầu",
+  interviewQuestions: "Câu hỏi PV",
+  hrNote: "Nhận xét HR",
+  cvFileName: "Tên file CV",
+  cvLink: "Link CV",
+  interviewDate: "Ngày PV",
+  interviewTime: "Giờ PV",
+  interviewPlace: "Địa điểm PV",
+  interviewer: "Người phỏng vấn",
+  interviewResult: "Kết quả PV",
+  offerDate: "Ngày gửi offer",
+  offerSalary: "Mức lương offer",
+  offerDeadline: "Hạn phản hồi",
+  startDate: "Ngày nhận việc",
+  reason: "Lý do",
+  note: "Ghi chú",
+};
+
+export function changedFieldLabels(before: Candidate, after: Candidate): string[] {
+  return (Object.keys(FIELD_LABELS) as (keyof Candidate)[])
+    .filter((key) => before[key] !== after[key])
+    .map((key) => FIELD_LABELS[key]!);
+}

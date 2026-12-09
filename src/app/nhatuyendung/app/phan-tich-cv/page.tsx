@@ -1,0 +1,160 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type DragEvent } from "react";
+import { useAiConfig } from "@/components/recruiter/AiConfigContext";
+import { GRADE_CLASS } from "@/components/recruiter/badges";
+import CvReview from "@/components/recruiter/CvReview";
+import { QUEUE_LABELS, useCvQueue, type QueueContextInfo, type QueueStatus } from "@/components/recruiter/cvQueue";
+import { Button, Card, Field, inputClass, useToast } from "@/components/recruiter/ui";
+import { modelOf } from "@/lib/recruiter/ai/config";
+import { PROVIDERS } from "@/lib/recruiter/ai/providers";
+import { toIsoDate } from "@/lib/recruiter/dates";
+import { useRecruiterData } from "@/lib/recruiter/store/useRecruiter";
+
+const STATUS_CLASS: Record<QueueStatus, string> = {
+  reading: "bg-slate-100 text-slate-600",
+  waiting: "bg-slate-100 text-slate-700",
+  analyzing: "bg-amber-100 text-amber-900",
+  done: "bg-blue-100 text-blue-800",
+  error: "bg-red-100 text-red-800",
+  saved: "bg-emerald-100 text-emerald-800",
+};
+
+export default function CvAnalysisPage() {
+  const { data } = useRecruiterData();
+  const { config } = useAiConfig();
+  const queue = useCvQueue();
+  const toast = useToast();
+  const [jobId, setJobId] = useState("");
+  const [source, setSource] = useState("");
+  const [owner, setOwner] = useState<string | null>(null);
+  const [date, setDate] = useState(() => toIsoDate(new Date()));
+  const [dragging, setDragging] = useState(false);
+
+  if (!data) return <p className="text-sm text-slate-500">Đang tải…</p>;
+
+  const openJobs = data.jobs.filter((j) => j.status !== "Đã đóng");
+  const selectedSource = source || data.settings.sources[0] || "";
+  const selectedOwner = owner ?? data.settings.currentUserName;
+  const staff = [...new Set([...data.settings.staff, data.settings.currentUserName].filter(Boolean))];
+
+  function context(): QueueContextInfo | null {
+    if (!openJobs.some((j) => j.id === jobId)) {
+      toast("Hãy chọn vị trí tuyển (JD) trước");
+      return null;
+    }
+    return { jobId, source: selectedSource, owner: selectedOwner, receivedDate: date || toIsoDate(new Date()) };
+  }
+
+  function addFiles(list: FileList | null) {
+    const info = list?.length ? context() : null;
+    if (info) void queue.addFiles(Array.from(list!), info);
+  }
+
+  function drop(e: DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    addFiles(e.dataTransfer.files);
+  }
+
+  const waiting = queue.items.filter((i) => i.status === "waiting" && i.text.trim()).length;
+
+  return (
+    <>
+      <Card>
+        {!openJobs.length && (
+          <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Chưa có vị trí đang tuyển. <Link className="font-semibold underline" href="/nhatuyendung/app/vi-tri">Tạo vị trí tuyển</Link> trước khi tải CV.
+          </p>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Field label="Vị trí tuyển (JD) *">
+            <select className={inputClass} value={jobId} onChange={(e) => setJobId(e.target.value)}>
+              <option value="">— Chọn vị trí —</option>
+              {openJobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+            </select>
+          </Field>
+          <Field label="Nguồn CV">
+            <select className={inputClass} value={selectedSource} onChange={(e) => setSource(e.target.value)}>
+              {data.settings.sources.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </Field>
+          <Field label="Người phụ trách">
+            <select className={inputClass} value={selectedOwner} onChange={(e) => setOwner(e.target.value)}>
+              <option value="">—</option>
+              {staff.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </Field>
+          <Field label="Ngày nhận CV">
+            <input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+        </div>
+
+        <label
+          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={drop}
+          className={`mt-3 block cursor-pointer rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm focus-within:border-blue-600 ${
+            dragging ? "border-blue-600 bg-blue-50" : "border-slate-300 bg-slate-50 text-slate-600"
+          }`}
+        >
+          <b>Kéo thả CV vào đây</b> hoặc bấm để chọn file (PDF, Word .docx — tối đa 4 MB mỗi file, chọn được nhiều file)
+          <input type="file" multiple accept=".pdf,.docx" className="sr-only"
+            onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+        </label>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button onClick={() => { const info = context(); if (info) queue.addPasted(info); }}>+ Dán nội dung CV thủ công</Button>
+          <span className="flex-1" />
+          <span className="text-xs text-slate-500">
+            AI: {config.mode === "api" ? `tự động — ${PROVIDERS[config.provider].label}, ${modelOf(config)}` : "miễn phí (copy-dán)"} ·{" "}
+            <Link className="underline" href="/nhatuyendung/app/cai-dat#ai">đổi</Link>
+          </span>
+          {config.mode === "api" && (
+            <Button variant="primary" disabled={!!queue.batch || !waiting}
+              onClick={() => queue.analyzeAll(config, data.jobs, toast)}>
+              {queue.batch ? `Đang phân tích ${queue.batch.done}/${queue.batch.total}…` : `Phân tích tất cả${waiting ? ` (${waiting})` : ""}`}
+            </Button>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Hàng chờ chỉ giữ trong lúc trang đang mở. Tải lại trang sẽ mất các CV chưa lưu.</p>
+      </Card>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <Card title={`Hàng chờ (${queue.items.length})`}>
+          {!queue.items.length ? (
+            <p className="text-sm text-slate-500">Chưa có CV nào.</p>
+          ) : (
+            <ul className="max-h-[70vh] space-y-2 overflow-y-auto">
+              {queue.items.map((item) => (
+                <li key={item.id}>
+                  <button type="button" onClick={() => queue.select(item.id)} aria-current={queue.selected?.id === item.id}
+                    className={`w-full rounded-lg border p-2 text-left ${
+                      queue.selected?.id === item.id ? "border-blue-600 bg-blue-50" : "border-slate-200 hover:border-blue-300"
+                    }`}>
+                    <span className="block break-all text-sm font-medium text-slate-900">{item.form?.fullName || item.fileName}</span>
+                    <span className="block text-xs text-slate-500">{data.jobs.find((j) => j.id === item.jobId)?.title}</span>
+                    <span className="mt-1 flex items-center gap-2 text-xs">
+                      <span className={`rounded-full px-2 py-0.5 ${STATUS_CLASS[item.status]}`}>{QUEUE_LABELS[item.status]}</span>
+                      {item.result && (
+                        <span className={`rounded-full px-2 py-0.5 font-semibold ${GRADE_CLASS[item.result.xep_loai]}`}>
+                          {item.result.xep_loai} · {item.result.diem_phu_hop}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        {queue.selected ? (
+          <CvReview key={queue.selected.id} item={queue.selected} data={data} />
+        ) : (
+          <Card><p className="text-sm text-slate-500">Tải CV lên hoặc chọn một CV ở hàng chờ để phân tích và duyệt.</p></Card>
+        )}
+      </div>
+    </>
+  );
+}

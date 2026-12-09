@@ -1,0 +1,57 @@
+/**
+ * Cửa duy nhất để UI truy cập dữ liệu. Giai đoạn 1: localStore (IndexedDB);
+ * giai đoạn 2: cloudStore (Supabase) cài đặt cùng interface này.
+ */
+import type { Activity, Candidate, Dataset, Job, MessageTemplate, Settings } from "../types";
+
+export type Collections = {
+  jobs: Job;
+  candidates: Candidate;
+  templates: MessageTemplate;
+};
+export type CollectionName = keyof Collections;
+
+/** Có id đã tồn tại → sửa các trường được truyền; không → tạo mới. */
+export type Draft<K extends CollectionName> = Partial<Collections[K]>;
+
+export type UpsertOptions = {
+  /** Ghi chú / lý do khi đổi trạng thái; nội dung nhật ký khi tạo hồ sơ. */
+  note?: string;
+};
+
+export type ImportMode = "merge" | "replace";
+
+export type StoreMeta = {
+  lastBackupAt: string;
+  lastChangeAt: string;
+  createdAt: string;
+  settingsDirty: boolean;
+  /** Mới chỉ có dữ liệu mặc định, người dùng chưa sửa gì. */
+  pristine: boolean;
+};
+
+export interface RecruiterStore {
+  list<K extends CollectionName>(name: K, options?: { includeHidden?: boolean }): Promise<Collections[K][]>;
+  get<K extends CollectionName>(name: K, id: string): Promise<Collections[K] | undefined>;
+  /** Với candidates: tự ghi nhật ký tạo hồ sơ, sửa thông tin và đổi trạng thái. */
+  upsert<K extends CollectionName>(name: K, draft: Draft<K>, options?: UpsertOptions): Promise<Collections[K]>;
+  softDelete(name: CollectionName, id: string): Promise<void>;
+
+  listActivities(candidateId?: string): Promise<Activity[]>;
+  /** Ghi chú nhanh hoặc "đã gửi tin"; đồng thời cập nhật updatedAt của hồ sơ. */
+  addActivity(input: { candidateId: string; type: "message" | "note"; content: string }): Promise<Activity>;
+
+  getSettings(): Promise<Settings>;
+  saveSettings(patch: Partial<Settings>): Promise<Settings>;
+
+  getMeta(): Promise<StoreMeta>;
+  markBackedUp(): Promise<void>;
+
+  /** Toàn bộ dữ liệu, gồm cả bản ghi đã ẩn. */
+  exportAll(): Promise<Dataset>;
+  importAll(data: Dataset, mode: ImportMode): Promise<void>;
+
+  /** Gọi lại khi dữ liệu đổi (kể cả từ tab khác). Trả về hàm hủy đăng ký. */
+  subscribe(listener: () => void): () => void;
+  close(): void;
+}

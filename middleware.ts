@@ -50,7 +50,7 @@ export async function middleware(req: NextRequest) {
   /* ---------------------------------------------------- *
    * Public paths — cho qua không cần auth
    * ---------------------------------------------------- */
-  const publicPaths = ['/', '/signup', '/auth/callback', '/auth/confirm', '/blog', '/phongtran', '/tuyendung']
+  const publicPaths = ['/', '/signup', '/auth/callback', '/auth/confirm', '/blog', '/phongtran', '/tuyendung', '/nhatuyendung']
   const isPublicPath =
     publicPaths.includes(pathname) ||
     pathname.startsWith('/blog/')         ||
@@ -65,6 +65,14 @@ export async function middleware(req: NextRequest) {
    * Chưa đăng nhập → redirect /signup
    * ---------------------------------------------------- */
   if (!session?.user) {
+    /* API nhà tuyển dụng được gọi bằng fetch → trả 401 JSON thay vì chuyển trang */
+    if (pathname.startsWith('/api/nhatuyendung/')) {
+      return NextResponse.json(
+        { error: 'AUTH_REQUIRED', message: 'Vui lòng đăng nhập.' },
+        { status: 401, headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+
     const url = req.nextUrl.clone()
     url.pathname = '/signup'
     url.searchParams.set('redirectedFrom', req.nextUrl.pathname)

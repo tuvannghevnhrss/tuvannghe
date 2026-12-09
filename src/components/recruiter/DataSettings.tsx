@@ -1,0 +1,119 @@
+"use client";
+
+import { useState, type ChangeEvent } from "react";
+import { ExcelImportError, MAX_IMPORT_BYTES, xlsxToDataset } from "@/lib/recruiter/excel";
+import type { ImportMode } from "@/lib/recruiter/store/RecruiterStore";
+import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
+import type { Dataset } from "@/lib/recruiter/types";
+import { useFileLink } from "./FileLinkContext";
+import FileLinkSettings from "./FileLinkSettings";
+import { Button, Card, useToast } from "./ui";
+import { useBackup } from "./useBackup";
+
+type Preview = { fileName: string; data: Dataset; warnings: string[] };
+
+/** Sao lưu, khôi phục / nhập từ Excel. */
+export default function DataSettings() {
+  const store = useRecruiterStore();
+  const toast = useToast();
+  const { backup, busy } = useBackup();
+  const fileLink = useFileLink();
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [error, setError] = useState("");
+  const [working, setWorking] = useState(false);
+
+  async function choose(e: ChangeEvent<HTMLInputElement>) {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = ""; // cho phép chọn lại cùng một file
+    if (!file) return;
+    setError("");
+    setPreview(null);
+    if (file.size > MAX_IMPORT_BYTES) return setError("File lớn hơn 10 MB.");
+    setWorking(true);
+    try {
+      setPreview({ fileName: file.name, ...(await xlsxToDataset(await file.arrayBuffer())) });
+    } catch (err) {
+      setError(err instanceof ExcelImportError ? err.message : "File có dữ liệu không đọc được.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function apply(mode: ImportMode) {
+    if (!preview) return;
+    const linked = fileLink.status !== "off";
+    // file đang liên kết mà còn giữ thì lần tự lưu sau sẽ gộp dữ liệu cũ trở lại
+    const note = linked ? `
+
+Liên kết với file ${fileLink.fileName} sẽ được gỡ, để dữ liệu cũ trong đó không bị gộp trở lại.` : "";
+    if (mode === "replace" && !confirm(`Thay thế toàn bộ dữ liệu trên máy này bằng dữ liệu trong file? Thao tác này không hoàn tác được.${note}`)) return;
+    setWorking(true);
+    try {
+      if (mode === "replace" && linked) await fileLink.unlink();
+      await store.importAll(preview.data, mode);
+      setPreview(null);
+      toast(mode === "merge" ? "Đã gộp dữ liệu từ file" : "Đã thay thế bằng dữ liệu trong file");
+    } catch {
+      setError("Không nhập được dữ liệu. Dữ liệu hiện tại không bị thay đổi.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  const counts = preview && [
+    ["Vị trí", preview.data.jobs.filter((r) => !r.hidden).length],
+    ["Ứng viên", preview.data.candidates.filter((r) => !r.hidden).length],
+    ["Dòng lịch sử", preview.data.activities.length],
+    ["Mẫu tin", preview.data.templates.filter((r) => !r.hidden).length],
+  ];
+
+  return (
+    <Card title="Dữ liệu: sao lưu & khôi phục">
+      <div id="du-lieu" className="space-y-3 text-sm text-slate-700">
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+          Dữ liệu nằm trong trình duyệt của <b>máy này</b>. Xóa dữ liệu trình duyệt sẽ mất toàn bộ nếu chưa sao lưu.
+        </p>
+        <p>File sao lưu chứa thông tin cá nhân của ứng viên. Chỉ lưu và chia sẻ trong nhóm tuyển dụng.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" onClick={backup} disabled={busy}>Tải bản sao lưu Excel</Button>
+          <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium focus-within:ring-2 focus-within:ring-blue-300 hover:border-blue-600 hover:text-blue-700">
+            Khôi phục / nhập từ Excel
+            <input type="file" accept=".xlsx" className="sr-only" onChange={choose} disabled={working} />
+          </label>
+          {working && <span className="text-slate-500">Đang xử lý…</span>}
+        </div>
+
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+
+        {preview && counts && (
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <p className="break-all font-medium text-slate-900">{preview.fileName}</p>
+            <ul className="flex flex-wrap gap-x-5 gap-y-1">
+              {counts.map(([label, n]) => (
+                <li key={label}>{label}: <b>{n}</b></li>
+              ))}
+            </ul>
+            {!!preview.warnings.length && (
+              <details className="text-amber-900">
+                <summary className="cursor-pointer">{preview.warnings.length} cảnh báo khi đọc file</summary>
+                <ul className="mt-1 max-h-40 list-disc overflow-y-auto pl-5 text-xs">
+                  {preview.warnings.slice(0, 100).map((w, i) => <li key={i}>{w}</li>)}
+                </ul>
+              </details>
+            )}
+            <p className="text-xs text-slate-500">
+              <b>Gộp</b>: giữ cả hai, hồ sơ trùng mã lấy bản cập nhật mới hơn. <b>Thay thế</b>: xóa dữ liệu trên máy rồi dùng dữ liệu trong file.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" onClick={() => apply("merge")} disabled={working}>Gộp</Button>
+              <Button variant="danger" onClick={() => apply("replace")} disabled={working}>Thay thế</Button>
+              <Button onClick={() => setPreview(null)} disabled={working}>Hủy</Button>
+            </div>
+          </div>
+        )}
+        <FileLinkSettings />
+      </div>
+    </Card>
+  );
+}

@@ -1,0 +1,66 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+const link = "font-medium text-blue-700 underline";
+const App = ({ to, children }: { to: string; children: ReactNode }) => (
+  <Link className={link} href={`/nhatuyendung/app${to}`}>{children}</Link>
+);
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="mt-5">
+    <h3 className="font-semibold text-slate-900">{title}</h3>
+    <div className="mt-2 space-y-2">{children}</div>
+  </section>
+);
+
+export default function GuidePage() {
+  return (
+    <article className="max-w-3xl rounded-xl border border-slate-200 bg-white p-5 text-sm leading-6 text-slate-700">
+      <h2 className="text-lg font-semibold text-slate-900">Hướng dẫn sử dụng</h2>
+
+      <Section title="Lần đầu (làm một lần)">
+        <ol className="list-decimal space-y-1 pl-5">
+          <li><App to="/cai-dat">Cài đặt</App>: nhập tên công ty, SĐT và email tuyển dụng, địa điểm phỏng vấn, nguồn tuyển, nhân viên, và chọn “Tôi là”.</li>
+          <li><App to="/vi-tri">Vị trí tuyển</App>: nhập mô tả công việc và ghi rõ yêu cầu BẮT BUỘC, ƯU TIÊN. AI chấm theo đúng nội dung này.</li>
+          <li>Chỉnh lại các mẫu tin nhắn cho đúng giọng công ty.</li>
+          <li>Chọn cách dùng AI: <b>miễn phí</b> (copy-dán với ChatGPT, Gemini, Claude bản web) hoặc <b>tự động</b> (API key của bạn, nhà cung cấp tính phí).</li>
+          <li>Đã dùng bản HTML: <App to="/cai-dat#du-lieu">nhập file Excel cũ</App> và chọn “Thay thế”.</li>
+        </ol>
+      </Section>
+
+      <Section title="Hằng ngày">
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>Xem <App to="">Việc cần làm</App>: lịch phỏng vấn, offer quá hạn, CV tồn, người sắp nhận việc, hồ sơ lâu chưa cập nhật.</li>
+          <li>
+            <App to="/phan-tich-cv">Phân tích CV</App>: chọn vị trí và nguồn, kéo thả file. Chế độ miễn phí: bấm “Copy prompt”, dán vào AI chat,
+            copy toàn bộ câu trả lời, dán lại rồi bấm “Đọc kết quả”. Xem lại, sửa nếu cần, chọn quyết định và lưu.
+          </li>
+          <li><App to="/ung-vien">Ứng viên</App>: bấm vào một người để đổi trạng thái, nhập lịch phỏng vấn, offer. Kanban cho phép kéo thả.</li>
+          <li><App to="/tin-nhan">Tin nhắn</App>: chọn ứng viên và mẫu, gửi qua email hoặc Zalo của bạn, rồi bấm “Đánh dấu đã gửi”.</li>
+          <li><App to="/bao-cao">Báo cáo</App>: chọn kỳ, xem phễu và nguồn hiệu quả, xuất HTML hoặc in PDF gửi quản lý. Tab “Tự dựng bảng” cho chọn cách nhóm và chỉ số; tab “So sánh kỳ” đối chiếu với kỳ trước hoặc cùng kỳ năm trước.</li>
+        </ol>
+      </Section>
+
+      <Section title="Dữ liệu của bạn nằm ở đâu">
+        <ul className="list-disc space-y-1 pl-5">
+          <li><b>Trong trình duyệt của máy này</b>, theo tài khoản đăng nhập. Máy khác hoặc trình duyệt khác sẽ không thấy.</li>
+          <li><b>Hãy sao lưu thường xuyên</b> bằng nút “Sao lưu Excel”. Xóa dữ liệu trình duyệt mà chưa sao lưu là mất.</li>
+          <li>Chuyển máy: sao lưu ở máy cũ, nhập file ở máy mới.</li>
+          <li>Làm nhóm: phiên bản này chưa đồng bộ trực tuyến. Trên Chrome/Edge có thể dùng “Liên kết file Excel” với một file trong thư mục dùng chung.</li>
+          <li>Không đổi tên sheet hoặc tên cột trong file Excel.</li>
+        </ul>
+      </Section>
+
+      <Section title="AI và thông tin cá nhân">
+        <ul className="list-disc space-y-1 pl-5">
+          <li><b>AI chỉ gợi ý</b> và có thể sai. Người quyết định là bạn; hãy đối chiếu với CV gốc.</li>
+          <li>Giữ bật “Che SĐT, email, số CCCD, ngày sinh”. Họ tên và nội dung khác trong CV vẫn được gửi cho AI.</li>
+          <li>Không dùng tuổi, giới tính, quê quán, hôn nhân, ngoại hình, tôn giáo làm tiêu chí tuyển chọn.</li>
+          <li>File sao lưu chứa dữ liệu cá nhân: chỉ chia sẻ trong nhóm tuyển dụng, và xử lý theo quy định lưu trữ của công ty.</li>
+          <li>“Ẩn hồ sơ” chỉ bỏ hồ sơ khỏi danh sách và báo cáo; thông tin vẫn còn trong trình duyệt và file sao lưu.</li>
+          <li>Dùng máy chung: xóa API key trong Cài đặt sau khi dùng.</li>
+        </ul>
+      </Section>
+    </article>
+  );
+}

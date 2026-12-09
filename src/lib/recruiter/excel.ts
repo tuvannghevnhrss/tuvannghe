@@ -1,0 +1,309 @@
+/**
+ * Xuất / nhập .xlsx, giữ nguyên tên sheet và cột của bản HTML.
+ * Thư viện exceljs được nạp động để không nặng trang khi chưa cần.
+ */
+import type { Cell, Workbook, Worksheet } from "exceljs";
+import { compareActivities } from "./candidates";
+import { ACTIVITY_LABELS, ACTIVITY_TYPES, ALL_STATUSES, CHANNELS, JOB_STATUSES } from "./constants";
+import { datasetSchema } from "./schema";
+import type { ActivityType, Dataset, ExtraColumns, Settings } from "./types";
+
+/**
+ * text | date (yyyy-mm-dd) | time (HH:mm) | stamp (yyyy-mm-dd HH:mm:ss) | phone
+ * int | score (số hoặc trống) | years (chữ, ghi thành số nếu được) | flag ('x' hoặc trống)
+ */
+type Kind = "text" | "date" | "time" | "stamp" | "phone" | "int" | "score" | "years" | "flag";
+type Column = [header: string, field: string, kind?: Kind];
+
+// "An" ở JD và UngVien là cột thêm cho xóa mềm; bản HTML giữ nguyên cột lạ khi lưu.
+export const SHEET_COLUMNS = {
+  JD: [
+    ["MaVT", "id"], ["TenViTri", "title"], ["PhongBan", "department"], ["SoLuong", "headcount", "int"],
+    ["HanTuyen", "deadline", "date"], ["MoTa", "description"], ["YeuCau", "requirements"],
+    ["TrangThai", "status"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
+  ],
+  UngVien: [
+    ["MaUV", "id"], ["HoTen", "fullName"], ["SDT", "phone", "phone"], ["Email", "email"], ["MaVT", "jobId"],
+    ["ViTri", "jobTitle"], ["Nguon", "source"], ["NguoiPhuTrach", "owner"], ["TrangThai", "status"],
+    ["NgayNhanCV", "receivedDate", "date"], ["DiemAI", "aiScore", "score"], ["XepLoai", "aiGrade"],
+    ["SoNamKN", "yearsExp", "years"], ["KyNang", "skills"], ["CongTyGanNhat", "recentCompany"],
+    ["TomTatAI", "aiSummary"], ["DiemManh", "strengths"], ["CanLamRo", "toClarify"],
+    ["DanhGiaYeuCau", "requirementCheck"], ["CauHoiPV", "interviewQuestions"], ["NhanXetHR", "hrNote"],
+    ["TenFileCV", "cvFileName"], ["LinkCV", "cvLink"], ["NgayPV", "interviewDate", "date"],
+    ["GioPV", "interviewTime", "time"], ["DiaDiemPV", "interviewPlace"], ["NguoiPV", "interviewer"],
+    ["KetQuaPV", "interviewResult"], ["NgayGuiOffer", "offerDate", "date"], ["MucLuongOffer", "offerSalary"],
+    ["HanPhanHoi", "offerDeadline", "date"], ["NgayNhanViec", "startDate", "date"], ["LyDo", "reason"],
+    ["GhiChu", "note"], ["NgayTao", "createdAt", "stamp"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
+  ],
+  LichSu: [
+    ["MaLS", "id"], ["MaUV", "candidateId"], ["ThoiGian", "at", "stamp"], ["HanhDong", "type"],
+    ["TuTrangThai", "fromStatus"], ["DenTrangThai", "toStatus"], ["NoiDung", "content"], ["NguoiThucHien", "by"],
+  ],
+  MauTin: [
+    ["MaMau", "id"], ["TenMau", "name"], ["Kenh", "channel"], ["TieuDe", "subject"], ["NoiDung", "body"],
+    ["ChuyenTrangThai", "moveToStatus"], ["An", "hidden", "flag"], ["CapNhat", "updatedAt", "stamp"],
+  ],
+} satisfies Record<string, Column[]>;
+
+type SheetName = keyof typeof SHEET_COLUMNS;
+
+const SETTING_KEYS = [
+  ["CongTy", "companyName"],
+  ["SDTLienHe", "contactPhone"],
+  ["EmailLienHe", "contactEmail"],
+  ["DiaChi", "defaultPlace"],
+] as const;
+const LIST_KEYS = [
+  ["Nguon", "sources"],
+  ["NhanVien", "staff"],
+] as const;
+
+const WIDE = new Set(["MoTa", "YeuCau", "NoiDung", "TomTatAI", "DiemManh", "CanLamRo", "CauHoiPV", "DanhGiaYeuCau", "NhanXetHR", "KyNang"]);
+const CELL_LIMIT = 32_767;
+
+export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+
+export class ExcelImportError extends Error {}
+
+async function newWorkbook(): Promise<Workbook> {
+  const mod = await import("exceljs");
+  const ExcelJS = mod.default ?? mod;
+  return new ExcelJS.Workbook();
+}
+
+/* ------------------------------ Xuất ------------------------------ */
+
+type CellOut = string | number;
+
+function toCell(value: unknown, kind: Kind = "text"): CellOut {
+  if (value == null) return "";
+  if (kind === "flag") return value ? "x" : "";
+  if (typeof value === "number") return value;
+  const s = String(value);
+  if (kind === "years" && s !== "" && String(Number(s)) === s) return Number(s);
+  return s.slice(0, CELL_LIMIT);
+}
+
+function addSheet(wb: Workbook, name: string, headers: string[], rows: CellOut[][]) {
+  const ws = wb.addWorksheet(name);
+  ws.addRow(headers);
+  for (const row of rows) ws.addRow(row);
+  headers.forEach((h, i) => {
+    ws.getColumn(i + 1).width = WIDE.has(h) ? 40 : Math.max(12, h.length + 2);
+  });
+  ws.getRow(1).font = { bold: true };
+}
+
+function addRecords(wb: Workbook, name: SheetName, records: object[]) {
+  const columns = SHEET_COLUMNS[name] as Column[];
+  const known = new Set(columns.map(([h]) => h));
+  const list = records as (Record<string, unknown> & { extra?: ExtraColumns })[];
+  const extras = [...new Set(list.flatMap((r) => Object.keys(r.extra ?? {})))].filter((h) => !known.has(h));
+  addSheet(
+    wb,
+    name,
+    [...columns.map(([h]) => h), ...extras],
+    list.map((r) => [
+      ...columns.map(([, field, kind]) =>
+        field === "type" ? ACTIVITY_LABELS[r.type as ActivityType] : toCell(r[field], kind),
+      ),
+      ...extras.map((h) => toCell(r.extra?.[h])),
+    ]),
+  );
+}
+
+function settingRows(settings: Settings): CellOut[][] {
+  return [
+    ...SETTING_KEYS.map(([key, field]) => [key, settings[field]]),
+    ...LIST_KEYS.flatMap(([key, field]) => settings[field].map((v) => [key, v])),
+    ...(settings.extra ?? []).map((r) => [r.type, r.value]),
+  ];
+}
+
+export async function datasetToXlsx(data: Dataset): Promise<ArrayBuffer> {
+  const wb = await newWorkbook();
+  addRecords(wb, "JD", data.jobs);
+  addRecords(wb, "UngVien", data.candidates);
+  addRecords(wb, "LichSu", data.activities);
+  addRecords(wb, "MauTin", data.templates);
+  addSheet(wb, "CaiDat", ["Loai", "GiaTri"], settingRows(data.settings));
+  return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+}
+
+/* ------------------------------ Nhập ------------------------------ */
+
+type Raw = string | number | boolean | Date;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Quy mọi kiểu ô của exceljs (rich text, link, công thức…) về giá trị đơn. */
+function rawValue(value: unknown): Raw {
+  if (value == null) return "";
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "" : value;
+  if (typeof value !== "object") return value as Raw;
+  const v = value as { richText?: { text: string }[]; text?: unknown; result?: unknown };
+  if (v.richText) return v.richText.map((t) => t.text).join("");
+  if (v.text !== undefined) return rawValue(v.text);
+  if (v.result !== undefined) return rawValue(v.result);
+  return "";
+}
+
+// exceljs trả ngày giờ của Excel dưới dạng UTC đúng bằng giờ hiển thị trên bảng tính
+const utcDate = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const utcTime = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+const fromSerial = (n: number) => new Date(Math.round((n - 25_569) * 86_400) * 1000);
+
+function toText(raw: Raw, kind: Kind): string {
+  if (kind === "time") {
+    if (raw instanceof Date) return utcTime(raw);
+    if (typeof raw === "number" && raw >= 0 && raw < 1) return utcTime(fromSerial(25_569 + raw));
+  }
+  if (raw instanceof Date) {
+    return kind === "stamp" ? `${utcDate(raw)} ${utcTime(raw)}:${pad(raw.getUTCSeconds())}` : utcDate(raw);
+  }
+  if (typeof raw === "number") {
+    if ((kind === "date" || kind === "stamp") && raw > 20_000 && raw < 80_000) return toText(fromSerial(raw), kind);
+    // Excel làm mất số 0 đầu khi gõ SĐT như một con số
+    if (kind === "phone" && /^[1-9]\d{8,9}$/.test(String(raw))) return `0${raw}`;
+  }
+  const s = String(raw);
+  if (kind === "date") {
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
+  }
+  return s;
+}
+
+type Row = { cells: Map<string, Raw>; number: number };
+
+function readRows(ws: Worksheet | undefined): Row[] {
+  if (!ws) return [];
+  const headers: string[] = [];
+  ws.getRow(1).eachCell((cell: Cell, i) => (headers[i] = String(rawValue(cell.value)).trim()));
+  const rows: Row[] = [];
+  ws.eachRow((row, number) => {
+    if (number === 1) return;
+    const cells = new Map<string, Raw>();
+    headers.forEach((h, i) => h && cells.set(h, rawValue(row.getCell(i).value)));
+    if ([...cells.values()].some((v) => v !== "")) rows.push({ cells, number });
+  });
+  return rows;
+}
+
+function readRecords(wb: Workbook, name: SheetName, warnings: string[]) {
+  const columns = SHEET_COLUMNS[name] as Column[];
+  const known = new Set(columns.map(([h]) => h));
+  const byId = new Map<string, Record<string, unknown>>();
+  let missingId = 0;
+  let duplicated = 0;
+
+  for (const { cells, number } of readRows(wb.getWorksheet(name))) {
+    const record: Record<string, unknown> = { __row: number };
+    for (const [header, field, kind = "text"] of columns) {
+      const raw = cells.get(header) ?? "";
+      if (kind === "flag") record[field] = String(raw).trim() !== "";
+      else if (kind === "int") record[field] = Math.max(0, Math.trunc(Number(raw) || 0));
+      else if (kind === "score") record[field] = raw === "" || Number.isNaN(Number(raw)) ? null : Number(raw);
+      else record[field] = toText(raw, kind);
+    }
+    const extra: ExtraColumns = {};
+    for (const [header, raw] of cells) {
+      if (!known.has(header) && raw !== "") extra[header] = raw instanceof Date ? utcDate(raw) : raw;
+    }
+    if (Object.keys(extra).length) record.extra = extra;
+
+    const id = record.id as string;
+    if (!id) missingId++;
+    else {
+      if (byId.has(id)) duplicated++;
+      byId.set(id, record);
+    }
+  }
+  if (missingId) warnings.push(`Sheet ${name}: bỏ qua ${missingId} dòng không có mã.`);
+  if (duplicated) warnings.push(`Sheet ${name}: ${duplicated} dòng trùng mã, lấy dòng sau cùng.`);
+  return [...byId.values()];
+}
+
+/** Giá trị ngoài danh sách cho phép → thay bằng mặc định và báo cho người dùng. */
+function restrict(
+  records: Record<string, unknown>[],
+  field: string,
+  allowed: readonly string[],
+  fallback: string,
+  label: string,
+  warnings: string[],
+) {
+  for (const r of records) {
+    const value = String(r[field] ?? "").trim();
+    if (!value) r[field] = fallback;
+    else if (allowed.includes(value)) r[field] = value;
+    else {
+      warnings.push(`${label} dòng ${r.__row}: "${value}" không hợp lệ, đổi thành "${fallback || "(trống)"}".`);
+      r[field] = fallback;
+    }
+  }
+}
+
+function readSettings(wb: Workbook): Settings {
+  const settings: Settings = {
+    companyName: "",
+    contactPhone: "",
+    contactEmail: "",
+    defaultPlace: "",
+    sources: [],
+    staff: [],
+    currentUserName: "",
+  };
+  const extra: { type: string; value: string }[] = [];
+  for (const { cells } of readRows(wb.getWorksheet("CaiDat"))) {
+    const type = String(cells.get("Loai") ?? "").trim();
+    if (!type) continue;
+    const value = toText(cells.get("GiaTri") ?? "", "text");
+    const single = SETTING_KEYS.find(([key]) => key === type);
+    const list = LIST_KEYS.find(([key]) => key === type);
+    if (single) settings[single[1]] = value;
+    else if (list) {
+      if (value) settings[list[1]].push(value);
+    } else extra.push({ type, value });
+  }
+  if (extra.length) settings.extra = extra;
+  return settings;
+}
+
+export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Dataset; warnings: string[] }> {
+  const wb = await newWorkbook();
+  try {
+    await wb.xlsx.load(buffer);
+  } catch {
+    throw new ExcelImportError("Không đọc được file. Hãy chọn đúng file Excel .xlsx.");
+  }
+  if (!["JD", "UngVien", "CaiDat"].some((name) => wb.getWorksheet(name))) {
+    throw new ExcelImportError("File này không phải dữ liệu tuyển dụng (thiếu các sheet JD, UngVien, CaiDat).");
+  }
+
+  const warnings: string[] = [];
+  const jobs = readRecords(wb, "JD", warnings);
+  const candidates = readRecords(wb, "UngVien", warnings);
+  const activities = readRecords(wb, "LichSu", warnings);
+  const templates = readRecords(wb, "MauTin", warnings);
+
+  restrict(jobs, "status", JOB_STATUSES, "Đang tuyển", "Sheet JD", warnings);
+  restrict(candidates, "status", ALL_STATUSES, "Mới", "Sheet UngVien", warnings);
+  restrict(candidates, "aiGrade", ["A", "B", "C"], "", "Sheet UngVien", warnings);
+  restrict(templates, "channel", CHANNELS, "Email", "Sheet MauTin", warnings);
+  restrict(templates, "moveToStatus", ALL_STATUSES, "", "Sheet MauTin", warnings);
+  restrict(activities, "fromStatus", ALL_STATUSES, "", "Sheet LichSu", warnings);
+  restrict(activities, "toStatus", ALL_STATUSES, "", "Sheet LichSu", warnings);
+
+  for (const a of activities) {
+    const label = String(a.type).trim();
+    const type = ACTIVITY_TYPES.find((t) => ACTIVITY_LABELS[t] === label);
+    a.type = type ?? "note";
+    if (!type && label) a.content = [label, a.content].filter(Boolean).join(": ");
+  }
+
+  // zod bỏ trường tạm __row
+  const data = datasetSchema.parse({ jobs, candidates, activities, templates, settings: readSettings(wb) });
+  data.activities.sort(compareActivities);
+  return { data, warnings };
+}

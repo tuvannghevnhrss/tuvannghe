@@ -1,0 +1,250 @@
+"use client";
+
+/**
+ * Các khối báo cáo. Dùng class riêng (rp-*) thay vì Tailwind để file HTML xuất ra
+ * hiển thị giống hệt trên màn hình.
+ */
+import type { ReactNode } from "react";
+import { FUNNEL_LABELS } from "@/lib/recruiter/constants";
+import { formatDate, formatNumber, formatPercent } from "@/lib/recruiter/dates";
+import type { Report } from "@/lib/recruiter/report";
+import { Th } from "./reportCells";
+
+const offerRate = (accepted: number, declined: number) => formatPercent(accepted, accepted + declined);
+
+export function KpiRow({ report: r }: { report: Report }) {
+  const items = [
+    ["CV nhận", formatNumber(r.total), ""],
+    ["Đạt sàng lọc", formatNumber(r.screened), `${formatPercent(r.screened, r.total)} số CV`],
+    ["Đã phỏng vấn", formatNumber(r.interviewed), `${formatPercent(r.interviewed, r.total)} số CV`],
+    ["Gửi offer", formatNumber(r.offered), `${formatPercent(r.offered, r.interviewed)} số đã PV`],
+    ["Tỷ lệ nhận offer", offerRate(r.accepted, r.declined), `${r.accepted} nhận / ${r.declined} từ chối`],
+    ["Đã nhận việc", formatNumber(r.hired), `${formatPercent(r.hired, r.total)} số CV`],
+    ["Thời gian tuyển TB", r.avgDaysToHire == null ? "—" : `${formatNumber(r.avgDaysToHire)} ngày`, "từ nhận CV đến đi làm"],
+  ];
+  return (
+    <div className="rp-kpis">
+      {items.map(([label, value, sub]) => (
+        <div key={label} className="rp-kpi">
+          <div className="rp-label">{label}</div>
+          <div className="rp-value">{value}</div>
+          <div className="rp-sub">{sub || " "}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function FunnelCard({ report: r }: { report: Report }) {
+  const max = Math.max(1, r.funnel[0]);
+  return (
+    <section className="rp-card">
+      <h2>Phễu tuyển dụng</h2>
+      <div className="rp-funnel">
+        {r.funnel.map((count, i) => (
+          <div key={FUNNEL_LABELS[i]} style={{ display: "contents" }}>
+            <div>{FUNNEL_LABELS[i]}</div>
+            <div className="rp-track" title={`${FUNNEL_LABELS[i]}: ${count}`}>
+              <span className="rp-fill" style={{ width: `${(count / max) * 100}%` }} />
+            </div>
+            <div className="rp-num">
+              <b>{formatNumber(count)}</b>{" "}
+              {i > 0 && <span className="rp-muted" title="so với bước trước">({formatPercent(count, r.funnel[i - 1])})</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SpeedCard({ report: r }: { report: Report }) {
+  return (
+    <section className="rp-card">
+      <h2>Tốc độ xử lý (số ngày trung bình)</h2>
+      <table>
+        <tbody>
+          {r.speed.map((s) => (
+            <tr key={s.label}>
+              <td>{s.label}</td>
+              <td className="rp-num"><b>{formatNumber(s.days)}</b> ngày</td>
+              <td className="rp-num rp-muted">{s.count} UV</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="rp-muted">Bước nào nhiều ngày nhất là chỗ đang bị tắc.</p>
+    </section>
+  );
+}
+
+const EmptyRow = ({ columns }: { columns: number }) => (
+  <tr><td colSpan={columns} className="rp-muted">Chưa có dữ liệu</td></tr>
+);
+
+export function SourceCard({ report: r }: { report: Report }) {
+  const max = Math.max(1, ...r.sources.map((s) => s.cv));
+  return (
+    <section className="rp-card">
+      <h2>Chuyển đổi theo nguồn</h2>
+      <div className="rp-scroll">
+        <table>
+          <thead>
+            <tr>
+              <Th>Nguồn</Th><Th>CV nhận</Th><Th num>Đạt SL</Th><Th num>Đã PV</Th><Th num>Offer</Th><Th num>Nhận việc</Th>
+              <Th num>CV → Đạt SL</Th><Th num>CV → Nhận việc</Th><Th num>Nhận offer</Th><Th num>Điểm AI TB</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.sources.map((s) => (
+              <tr key={s.source}>
+                <td><b>{s.source}</b></td>
+                <td style={{ minWidth: 140 }}>
+                  <span className="rp-inline" style={{ width: Math.round((s.cv / max) * 90) }} />
+                  {s.cv}
+                </td>
+                <td className="rp-num">{s.screened}</td>
+                <td className="rp-num">{s.interviewed}</td>
+                <td className="rp-num">{s.offered}</td>
+                <td className="rp-num"><b>{s.hired}</b></td>
+                <td className="rp-num">{formatPercent(s.screened, s.cv)}</td>
+                <td className="rp-num"><b>{formatPercent(s.hired, s.cv)}</b></td>
+                <td className="rp-num">{offerRate(s.accepted, s.declined)}</td>
+                <td className="rp-num">{formatNumber(s.avgAiScore)}</td>
+              </tr>
+            ))}
+            {!r.sources.length && <EmptyRow columns={10} />}
+          </tbody>
+        </table>
+      </div>
+      <p className="rp-muted">“CV → Nhận việc” cho biết nguồn nào ra người thật; “Đạt SL” cho biết chất lượng CV của nguồn.</p>
+    </section>
+  );
+}
+
+function PositionCard({ report: r }: { report: Report }) {
+  return (
+    <section className="rp-card">
+      <h2>Tiến độ theo vị trí (toàn thời gian)</h2>
+      <div className="rp-scroll">
+        <table>
+          <thead>
+            <tr>
+              <Th>Vị trí</Th><Th>Trạng thái</Th><Th num>Cần tuyển</Th><Th num>Đã nhận việc</Th><Th>Hoàn thành</Th>
+              <Th num>Đang trong quy trình</Th><Th num>Tổng CV</Th><Th>Hạn tuyển</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.positions.map((p) => {
+              const done = p.need ? Math.min(100, (p.hired / p.need) * 100) : 0;
+              return (
+                <tr key={p.job.id}>
+                  <td><b>{p.job.title}</b><div className="rp-muted">{p.job.department}</div></td>
+                  <td>{p.job.status}</td>
+                  <td className="rp-num">{p.need}</td>
+                  <td className="rp-num"><b>{p.hired}</b></td>
+                  <td>
+                    <div className="rp-track rp-meter">
+                      <span className={`rp-fill${done >= 100 ? " rp-fill-done" : ""}`} style={{ width: `${done}%` }} />
+                    </div>
+                    <span className="rp-muted">{Math.round(done)}%</span>
+                  </td>
+                  <td className="rp-num">{p.active}</td>
+                  <td className="rp-num">{p.cv}</td>
+                  <td>
+                    {formatDate(p.job.deadline)}
+                    {p.daysLeft != null && (
+                      <div className={p.daysLeft < 0 ? "rp-late" : "rp-muted"}>
+                        {p.daysLeft < 0 ? `quá ${-p.daysLeft} ngày` : `còn ${p.daysLeft} ngày`}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {!r.positions.length && <EmptyRow columns={8} />}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function ReasonCard({ report: r }: { report: Report }) {
+  return (
+    <section className="rp-card">
+      <h2>Lý do loại / từ chối</h2>
+      <table>
+        <thead><tr><Th>Loại</Th><Th>Lý do</Th><Th num>Số UV</Th></tr></thead>
+        <tbody>
+          {r.reasons.map((x) => (
+            <tr key={`${x.status}|${x.reason}`}><td>{x.status}</td><td>{x.reason}</td><td className="rp-num">{x.count}</td></tr>
+          ))}
+          {!r.reasons.length && <EmptyRow columns={3} />}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function StaffCard({ report: r }: { report: Report }) {
+  return (
+    <section className="rp-card">
+      <h2>Theo nhân viên tuyển dụng</h2>
+      <div className="rp-scroll">
+        <table>
+          <thead>
+            <tr><Th>Nhân viên</Th><Th num>UV phụ trách</Th><Th num>Đang xử lý</Th><Th num>Đã PV</Th><Th num>Nhận việc</Th><Th num>Tin đã gửi</Th></tr>
+          </thead>
+          <tbody>
+            {r.staff.map((s) => (
+              <tr key={s.name}>
+                <td>{s.name}</td>
+                <td className="rp-num">{s.candidates}</td>
+                <td className="rp-num">{s.active}</td>
+                <td className="rp-num">{s.interviewed}</td>
+                <td className="rp-num"><b>{s.hired}</b></td>
+                <td className="rp-num">{s.messages}</td>
+              </tr>
+            ))}
+            {!r.staff.length && <EmptyRow columns={6} />}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export default function ReportView({
+  report,
+  title,
+  subtitle,
+  trend,
+}: {
+  report: Report;
+  title: string;
+  subtitle: string;
+  /** Biểu đồ truyền từ ngoài vào để chỉ trang Báo cáo mới tải thư viện biểu đồ. */
+  trend: ReactNode;
+}) {
+  return (
+    <>
+      <section className="rp-card">
+        <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
+        <div className="rp-muted">{subtitle}</div>
+      </section>
+      <KpiRow report={report} />
+      <div className="rp-two">
+        <FunnelCard report={report} />
+        <SpeedCard report={report} />
+      </div>
+      <SourceCard report={report} />
+      {trend}
+      <PositionCard report={report} />
+      <div className="rp-two">
+        <ReasonCard report={report} />
+        <StaffCard report={report} />
+      </div>
+    </>
+  );
+}

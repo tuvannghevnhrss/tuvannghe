@@ -1,0 +1,261 @@
+"use client";
+
+/** Ngăn chi tiết ứng viên — mở được từ bất kỳ trang nào trong ứng dụng. */
+import { useRouter } from "next/navigation";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { safeLink } from "@/lib/recruiter/candidateViews";
+import { ACTIVITY_LABELS, ALL_STATUSES } from "@/lib/recruiter/constants";
+import { formatDateTime } from "@/lib/recruiter/dates";
+import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
+import type { Activity, Candidate, Dataset, Status } from "@/lib/recruiter/types";
+import { GradeBadge, StatusBadge } from "./badges";
+import Modal from "./Modal";
+import { Button, Field, inputClass, useToast } from "./ui";
+
+const OpenContext = createContext<(id: string) => void>(() => {});
+export const useOpenCandidate = () => useContext(OpenContext);
+
+export function CandidateDrawerProvider({ children }: { children: ReactNode }) {
+  const [openId, setOpenId] = useState("");
+  const { data } = useRecruiterData();
+  const candidate = data?.candidates.find((c) => c.id === openId);
+
+  return (
+    <OpenContext.Provider value={setOpenId}>
+      {children}
+      {candidate && data && <Detail key={candidate.id} candidate={candidate} data={data} onClose={() => setOpenId("")} />}
+    </OpenContext.Provider>
+  );
+}
+
+type TextField = {
+  [K in keyof Candidate]-?: Candidate[K] extends string ? K : never;
+}[keyof Candidate];
+
+/** Trạng thái nên ghi lý do để báo cáo chính xác. */
+const NEEDS_REASON: Status[] = ["Loại", "Từ chối offer", "Không nhận việc"];
+
+function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Dataset; onClose: () => void }) {
+  const store = useRecruiterStore();
+  const toast = useToast();
+  const router = useRouter();
+  // Chỉ giữ các trường người dùng đã sửa, để không ghi đè dữ liệu vừa được cập nhật tự động
+  const [edits, setEdits] = useState<Partial<Candidate>>({});
+  const [status, setStatus] = useState<Status | null>(null);
+  const [statusNote, setStatusNote] = useState("");
+  const [quickNote, setQuickNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const value = (key: TextField) => (edits[key] ?? candidate[key]) as string;
+  const set = (key: TextField, v: string) => setEdits((e) => ({ ...e, [key]: v }));
+  const dirty = (Object.keys(edits) as (keyof Candidate)[]).filter((k) => edits[k] !== candidate[k]);
+  const history = data.activities.filter((a) => a.candidateId === candidate.id).reverse();
+  const selectedStatus = status ?? candidate.status;
+  const link = safeLink(value("cvLink"));
+
+  const withCurrent = (list: string[], current: string) => [...new Set([...list, current].filter(Boolean))];
+
+  async function run(task: () => Promise<unknown>, message: string) {
+    setBusy(true);
+    try {
+      await task();
+      toast(message);
+      return true;
+    } catch {
+      toast("Không lưu được. Hãy thử lại.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const changes = () => Object.fromEntries(dirty.map((k) => [k, edits[k]])) as Partial<Candidate>;
+
+  async function saveInfo() {
+    if (!dirty.length) return toast("Không có thay đổi");
+    if (!value("fullName").trim()) return toast("Họ tên không được để trống");
+    if (await run(() => store.upsert("candidates", { id: candidate.id, ...changes() }), "Đã lưu")) setEdits({});
+  }
+
+  async function saveStatus() {
+    if (selectedStatus === candidate.status) return toast("Trạng thái không đổi");
+    const note = statusNote.trim();
+    if (NEEDS_REASON.includes(selectedStatus) && !note && !value("reason").trim()) {
+      if (!confirm("Chưa nhập lý do. Vẫn cập nhật? (Lý do giúp báo cáo chính xác hơn)")) return;
+    }
+    // lưu luôn các ô đang sửa dở cùng lúc đổi trạng thái
+    const ok = await run(
+      () => store.upsert("candidates", { id: candidate.id, ...changes(), status: selectedStatus }, { note }),
+      `Đã chuyển sang: ${selectedStatus}`,
+    );
+    if (ok) {
+      setEdits({});
+      setStatus(null);
+      setStatusNote("");
+    }
+  }
+
+  async function addNote() {
+    const content = quickNote.trim();
+    if (!content) return;
+    if (await run(() => store.addActivity({ candidateId: candidate.id, type: "note", content }), "Đã thêm ghi chú")) setQuickNote("");
+  }
+
+  async function hide() {
+    if (!confirm(`Ẩn hồ sơ "${candidate.fullName}" khỏi danh sách và báo cáo?\n\nDữ liệu của hồ sơ vẫn còn trong trình duyệt và file sao lưu.`)) return;
+    if (await run(() => store.softDelete("candidates", candidate.id), "Đã ẩn hồ sơ")) onClose();
+  }
+
+  /** Lưu phần đang sửa dở (để tin nhắn điền đúng) rồi sang trang soạn tin. */
+  async function compose() {
+    if (dirty.length && !(await run(() => store.upsert("candidates", { id: candidate.id, ...changes() }), "Đã lưu"))) return;
+    onClose();
+    router.push(`/nhatuyendung/app/tin-nhan?uv=${encodeURIComponent(candidate.id)}`);
+  }
+
+  function close() {
+    if ((dirty.length || quickNote.trim()) && !confirm("Bạn có thay đổi chưa lưu. Đóng và bỏ thay đổi?")) return;
+    onClose();
+  }
+
+  const input = (key: TextField, label: string, type = "text", placeholder = "") => (
+    <Field label={label}>
+      <input type={type} placeholder={placeholder} className={inputClass} value={value(key)} onChange={(e) => set(key, e.target.value)} />
+    </Field>
+  );
+  const area = (key: TextField, label: string) => (
+    <Field label={label}>
+      <textarea rows={3} className={inputClass} value={value(key)} onChange={(e) => set(key, e.target.value)} />
+    </Field>
+  );
+  const select = (key: TextField, label: string, options: { value: string; label: string }[], blank?: string) => (
+    <Field label={label}>
+      <select className={inputClass} value={value(key)} onChange={(e) => set(key, e.target.value)}>
+        {blank !== undefined && <option value="">{blank}</option>}
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </Field>
+  );
+  const plain = (list: string[]) => list.map((x) => ({ value: x, label: x }));
+  const jobOptions = data.jobs.map((j) => ({ value: j.id, label: j.title }));
+  if (candidate.jobId && !data.jobs.some((j) => j.id === candidate.jobId)) {
+    jobOptions.push({ value: candidate.jobId, label: `${candidate.jobTitle} (đã xóa)` });
+  }
+  const readOnly = (label: string, text: string) =>
+    text && (
+      <div>
+        <div className="text-xs text-slate-500">{label}</div>
+        <div className="whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm">{text}</div>
+      </div>
+    );
+  const heading = "text-sm font-semibold text-slate-900";
+
+  return (
+    <Modal side label={`Hồ sơ ${candidate.fullName}`} onClose={close}>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="min-w-0 break-words text-lg font-semibold text-slate-900">{candidate.fullName}</h2>
+        <StatusBadge status={candidate.status} />
+        <GradeBadge grade={candidate.aiGrade} score={candidate.aiScore} />
+        <span className="flex-1" />
+        <Button size="sm" onClick={close}>Đóng</Button>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <Field label="Chuyển trạng thái">
+          <select className={inputClass} value={selectedStatus} onChange={(e) => setStatus(e.target.value as Status)}>
+            {ALL_STATUSES.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </Field>
+        <Field label="Ghi chú / lý do" className="min-w-[14rem] flex-1">
+          <input className={inputClass} value={statusNote} onChange={(e) => setStatusNote(e.target.value)} placeholder="vd: Ứng viên nhận offer nơi khác" />
+        </Field>
+        <Button variant="primary" onClick={saveStatus} disabled={busy}>Cập nhật trạng thái</Button>
+        <Button onClick={compose} disabled={busy}>Soạn tin</Button>
+        {link && (
+          <a href={link} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium">
+            Mở CV
+          </a>
+        )}
+      </div>
+
+      <div className="mt-4 grid gap-5 lg:grid-cols-2">
+        <div className="min-w-0 space-y-3">
+          <h3 className={heading}>Thông tin</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {input("fullName", "Họ tên")}
+            {input("phone", "SĐT", "tel")}
+            {input("email", "Email", "email")}
+            {select("jobId", "Vị trí", jobOptions)}
+            {select("source", "Nguồn", plain(withCurrent(data.settings.sources, value("source"))), "—")}
+            {select("owner", "Phụ trách", plain(withCurrent(data.settings.staff, value("owner"))), "—")}
+            {input("receivedDate", "Ngày nhận CV", "date")}
+            {input("cvLink", "Link CV")}
+          </div>
+
+          <h3 className={heading}>Phỏng vấn</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {input("interviewDate", "Ngày PV", "date")}
+            {input("interviewTime", "Giờ PV", "time")}
+            {input("interviewPlace", "Địa điểm PV", "text", data.settings.defaultPlace)}
+            {input("interviewer", "Người phỏng vấn")}
+          </div>
+          {area("interviewResult", "Kết quả / nhận xét phỏng vấn")}
+
+          <h3 className={heading}>Offer &amp; nhận việc</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {input("offerDate", "Ngày gửi offer", "date")}
+            {input("offerSalary", "Mức lương offer")}
+            {input("offerDeadline", "Hạn phản hồi offer", "date")}
+            {input("startDate", "Ngày nhận việc", "date")}
+          </div>
+          {input("reason", "Lý do loại / từ chối")}
+          {area("note", "Ghi chú chung")}
+          {area("hrNote", "Nhận xét HR")}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={saveInfo} disabled={busy}>Lưu thông tin</Button>
+            <span className="flex-1" />
+            <Button variant="danger" onClick={hide} disabled={busy}>Ẩn hồ sơ</Button>
+          </div>
+        </div>
+
+        <div className="min-w-0 space-y-3">
+          <h3 className={heading}>Đánh giá AI</h3>
+          {readOnly("Kinh nghiệm", [candidate.yearsExp && `${candidate.yearsExp} năm`, candidate.recentCompany].filter(Boolean).join(" · "))}
+          {readOnly("Kỹ năng", candidate.skills)}
+          {readOnly("Tóm tắt", candidate.aiSummary)}
+          {readOnly("Đánh giá theo yêu cầu", candidate.requirementCheck)}
+          {readOnly("Điểm mạnh", candidate.strengths)}
+          {readOnly("Cần làm rõ", candidate.toClarify)}
+          {readOnly("Câu hỏi phỏng vấn gợi ý", candidate.interviewQuestions)}
+          {!candidate.aiSummary && <p className="text-sm text-slate-500">Hồ sơ này chưa có đánh giá AI.</p>}
+
+          <h3 className={heading}>Lịch sử</h3>
+          <div className="flex gap-2">
+            <input aria-label="Ghi chú nhanh" className={inputClass} value={quickNote} onChange={(e) => setQuickNote(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addNote()} placeholder="vd: đã gọi, hẹn gọi lại thứ 5" />
+            <Button onClick={addNote} disabled={busy || !quickNote.trim()}>Thêm</Button>
+          </div>
+          <Timeline activities={history} />
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function Timeline({ activities }: { activities: Activity[] }) {
+  if (!activities.length) return <p className="text-sm text-slate-500">Chưa có lịch sử.</p>;
+  return (
+    <ol className="space-y-3 border-l-2 border-slate-200 pl-3">
+      {activities.map((a) => (
+        <li key={a.id} className="text-sm">
+          <div className="text-xs text-slate-500">{[formatDateTime(a.at), a.by].filter(Boolean).join(" · ")}</div>
+          <div>
+            <b>{ACTIVITY_LABELS[a.type]}</b>
+            {a.toStatus && `: ${a.fromStatus || "—"} → ${a.toStatus}`}
+          </div>
+          {a.content && <div className="whitespace-pre-wrap break-words text-slate-600">{a.content}</div>}
+        </li>
+      ))}
+    </ol>
+  );
+}

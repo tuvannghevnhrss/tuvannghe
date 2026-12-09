@@ -1,0 +1,338 @@
+/** RecruiterStore lưu trên trình duyệt (IndexedDB), tách riêng theo user id. */
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from "idb";
+import { applyStatus, changedFieldLabels, compareActivities } from "../candidates";
+import { toIsoDate, toTimestamp } from "../dates";
+import { defaultDataset } from "../defaults";
+import { mergeDatasets } from "../merge";
+import { activitySchema, candidateSchema, datasetSchema, jobSchema, settingsSchema, templateSchema } from "../schema";
+import type { Activity, Candidate, Dataset, Job, Settings } from "../types";
+import type { CollectionName, Collections, Draft, ImportMode, RecruiterStore, StoreMeta, UpsertOptions } from "./RecruiterStore";
+
+interface RecruiterDB extends DBSchema {
+  jobs: { key: string; value: Collections["jobs"] };
+  candidates: { key: string; value: Candidate };
+  templates: { key: string; value: Collections["templates"] };
+  activities: { key: string; value: Activity; indexes: { byCandidate: string } };
+  /** "settings" và "meta" */
+  kv: { key: string; value: unknown };
+}
+
+type StoreName = "jobs" | "candidates" | "templates" | "activities" | "kv";
+const ALL_STORES: StoreName[] = ["jobs", "candidates", "templates", "activities", "kv"];
+type WriteTx = IDBPTransaction<RecruiterDB, StoreName[], "readwrite">;
+
+const SCHEMAS = { jobs: jobSchema, candidates: candidateSchema, templates: templateSchema } as const;
+
+export const databaseName = (userId: string) => `tvn-recruiter-${userId}`;
+
+export type LocalStoreOptions = {
+  userId: string;
+  /** Cho phép test cố định thời gian. */
+  now?: () => Date;
+};
+
+export async function createLocalStore({ userId, now = () => new Date() }: LocalStoreOptions): Promise<RecruiterStore> {
+  if (!userId) throw new Error("Thiếu user id");
+  const name = databaseName(userId);
+
+  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 1, {
+    upgrade(database) {
+      database.createObjectStore("jobs", { keyPath: "id" });
+      database.createObjectStore("candidates", { keyPath: "id" });
+      database.createObjectStore("templates", { keyPath: "id" });
+      database.createObjectStore("activities", { keyPath: "id" }).createIndex("byCandidate", "candidateId");
+      database.createObjectStore("kv");
+    },
+  });
+
+  const timestamp = () => toTimestamp(now());
+  const today = () => toIsoDate(now());
+  const newId = () => crypto.randomUUID();
+
+  const listeners = new Set<() => void>();
+  const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(name);
+  const emit = () => listeners.forEach((l) => l());
+  if (channel) channel.onmessage = emit;
+
+  const writeTx = () => db.transaction(ALL_STORES, "readwrite") as WriteTx;
+
+  /** Chạy một thao tác ghi trong một transaction, rồi báo cho người nghe. */
+  async function write<T>(work: (tx: WriteTx) => Promise<T>): Promise<T> {
+    const tx = writeTx();
+    let result: T;
+    try {
+      result = await work(tx);
+    } catch (err) {
+      try {
+        tx.abort();
+      } catch {
+        // transaction đã kết thúc
+      }
+      await tx.done.catch(() => {});
+      throw err;
+    }
+    await tx.done;
+    emit();
+    channel?.postMessage("changed");
+    return result;
+  }
+
+  const readMeta = async (tx: WriteTx) => (await tx.objectStore("kv").get("meta")) as StoreMeta;
+  const readSettings = async (tx: WriteTx) => (await tx.objectStore("kv").get("settings")) as Settings;
+
+  async function touch(tx: WriteTx, patch: Partial<StoreMeta> = {}) {
+    const meta = await readMeta(tx);
+    await tx.objectStore("kv").put({ ...meta, lastChangeAt: timestamp(), pristine: false, ...patch }, "meta");
+  }
+
+  async function putDataset(tx: WriteTx, data: Dataset) {
+    await Promise.all([
+      ...data.jobs.map((r) => tx.objectStore("jobs").put(r)),
+      ...data.candidates.map((r) => tx.objectStore("candidates").put(r)),
+      ...data.templates.map((r) => tx.objectStore("templates").put(r)),
+      ...data.activities.map((r) => tx.objectStore("activities").put(r)),
+      tx.objectStore("kv").put(data.settings, "settings"),
+    ]);
+  }
+
+  async function readDataset(tx: WriteTx): Promise<Dataset> {
+    const [jobs, candidates, templates, activities, settings] = await Promise.all([
+      tx.objectStore("jobs").getAll(),
+      tx.objectStore("candidates").getAll(),
+      tx.objectStore("templates").getAll(),
+      tx.objectStore("activities").getAll(),
+      readSettings(tx),
+    ]);
+    activities.sort(compareActivities);
+    return { jobs, candidates, templates, activities, settings };
+  }
+
+  async function log(tx: WriteTx, entry: Omit<Activity, "id" | "at" | "by">): Promise<Activity> {
+    const settings = await readSettings(tx);
+    const activity = activitySchema.parse({ ...entry, id: newId(), at: timestamp(), by: settings.currentUserName });
+    await tx.objectStore("activities").add(activity);
+    return activity;
+  }
+
+  // Lần đầu vào: tạo dữ liệu mặc định (một transaction nên hai tab mở cùng lúc không tạo trùng)
+  {
+    const tx = writeTx();
+    if (!(await tx.objectStore("kv").get("meta"))) {
+      await putDataset(tx, defaultDataset(today()));
+      const meta: StoreMeta = {
+        lastBackupAt: "",
+        lastChangeAt: "",
+        createdAt: timestamp(),
+        settingsDirty: false,
+        pristine: true,
+      };
+      await tx.objectStore("kv").put(meta, "meta");
+    }
+    await tx.done;
+  }
+
+  async function saveCandidate(tx: WriteTx, draft: Draft<"candidates">, note: string): Promise<Candidate> {
+    const store = tx.objectStore("candidates");
+    const existing = draft.id ? await store.get(draft.id) : undefined;
+    const stamp = timestamp();
+
+    const jobTitleOf = async (jobId: string) => (await tx.objectStore("jobs").get(jobId))?.title ?? "";
+
+    if (!existing) {
+      const target = candidateSchema.parse({
+        receivedDate: today(),
+        ...draft,
+        id: draft.id || newId(),
+        createdAt: stamp,
+        updatedAt: stamp,
+      });
+      if (!target.jobTitle && target.jobId) target.jobTitle = await jobTitleOf(target.jobId);
+      // Hồ sơ luôn bắt đầu ở "Mới"; quyết định sàng lọc được ghi thành một lần đổi trạng thái
+      let saved: Candidate = { ...target, status: "Mới" };
+      const created = target.cvFileName ? `Từ CV: ${target.cvFileName}` : "";
+      await log(tx, {
+        candidateId: saved.id,
+        type: "created",
+        fromStatus: "",
+        toStatus: "Mới",
+        content: [created, target.aiScore != null ? `Điểm AI ${target.aiScore}` : ""].filter(Boolean).join(" · "),
+      });
+      if (target.status !== "Mới") {
+        saved = applyStatus(saved, target.status, note || target.reason, today());
+        await log(tx, {
+          candidateId: saved.id,
+          type: "status",
+          fromStatus: "Mới",
+          toStatus: saved.status,
+          content: note || target.reason,
+        });
+      }
+      await store.put(saved);
+      return saved;
+    }
+
+    const { status: nextStatus, ...fields } = draft;
+    let next = candidateSchema.parse({ ...existing, ...fields, id: existing.id, createdAt: existing.createdAt });
+    if (next.jobId !== existing.jobId) next.jobTitle = await jobTitleOf(next.jobId);
+
+    const changed = changedFieldLabels(existing, next);
+    const statusChanged = nextStatus !== undefined && nextStatus !== existing.status;
+    if (!changed.length && !statusChanged && next.hidden === existing.hidden) return existing;
+
+    if (changed.length) {
+      await log(tx, {
+        candidateId: next.id,
+        type: "update",
+        fromStatus: "",
+        toStatus: "",
+        content: `Sửa: ${changed.join(", ")}`,
+      });
+    }
+    if (statusChanged) {
+      next = candidateSchema.parse(applyStatus(next, nextStatus, note, today()));
+      await log(tx, {
+        candidateId: next.id,
+        type: "status",
+        fromStatus: existing.status,
+        toStatus: nextStatus,
+        content: note,
+      });
+    }
+    next.updatedAt = stamp;
+    await store.put(next);
+    return next;
+  }
+
+  async function saveRecord<K extends "jobs" | "templates">(tx: WriteTx, collection: K, draft: Draft<K>): Promise<Collections[K]> {
+    const store = tx.objectStore(collection);
+    const existing = draft.id ? await store.get(draft.id) : undefined;
+    const record = SCHEMAS[collection].parse({
+      ...existing,
+      ...draft,
+      id: draft.id || newId(),
+      updatedAt: timestamp(),
+    }) as Collections[K];
+    await store.put(record);
+
+    // Đổi tên vị trí → cập nhật tên trên hồ sơ ứng viên
+    if (collection === "jobs" && existing) {
+      const job = record as Job;
+      const candidates = await tx.objectStore("candidates").getAll();
+      await Promise.all(
+        candidates
+          .filter((c) => c.jobId === job.id && c.jobTitle !== job.title)
+          .map((c) => tx.objectStore("candidates").put({ ...c, jobTitle: job.title, updatedAt: timestamp() })),
+      );
+    }
+    return record;
+  }
+
+  return {
+    async list<K extends CollectionName>(collection: K, options?: { includeHidden?: boolean }) {
+      const all = (await db.getAll(collection)) as Collections[K][];
+      return options?.includeHidden ? all : all.filter((r) => !r.hidden);
+    },
+
+    async get<K extends CollectionName>(collection: K, id: string) {
+      return (await db.get(collection, id)) as Collections[K] | undefined;
+    },
+
+    async upsert<K extends CollectionName>(collection: K, draft: Draft<K>, options: UpsertOptions = {}) {
+      return write(async (tx) => {
+        const saved =
+          collection === "candidates"
+            ? await saveCandidate(tx, draft as Draft<"candidates">, options.note ?? "")
+            : await saveRecord(tx, collection as "jobs" | "templates", draft as Draft<"jobs" | "templates">);
+        await touch(tx);
+        return saved as Collections[K];
+      });
+    },
+
+    async softDelete(collection, id) {
+      await write(async (tx) => {
+        const store = tx.objectStore(collection);
+        const record = await store.get(id);
+        if (!record) return;
+        await store.put({ ...record, hidden: true, updatedAt: timestamp() });
+        await touch(tx);
+      });
+    },
+
+    async listActivities(candidateId) {
+      const list = candidateId
+        ? await db.getAllFromIndex("activities", "byCandidate", candidateId)
+        : await db.getAll("activities");
+      return list.sort(compareActivities);
+    },
+
+    async addActivity({ candidateId, type, content }) {
+      return write(async (tx) => {
+        const candidate = await tx.objectStore("candidates").get(candidateId);
+        if (!candidate) throw new Error("Không tìm thấy ứng viên");
+        const activity = await log(tx, { candidateId, type, fromStatus: "", toStatus: "", content });
+        await tx.objectStore("candidates").put({ ...candidate, updatedAt: timestamp() });
+        await touch(tx);
+        return activity;
+      });
+    },
+
+    async getSettings() {
+      return (await db.get("kv", "settings")) as Settings;
+    },
+
+    async saveSettings(patch) {
+      return write(async (tx) => {
+        const current = await readSettings(tx);
+        const next = settingsSchema.parse({ ...current, ...patch });
+        await tx.objectStore("kv").put(next, "settings");
+        // Chỉ đổi "Tôi là" thì không coi là sửa dữ liệu dùng chung
+        const shared = Object.keys(patch).some((k) => k !== "currentUserName");
+        if (shared) await touch(tx, { settingsDirty: true });
+        return next;
+      });
+    },
+
+    async getMeta() {
+      return (await db.get("kv", "meta")) as StoreMeta;
+    },
+
+    async markBackedUp() {
+      await write(async (tx) => {
+        const meta = await readMeta(tx);
+        await tx.objectStore("kv").put({ ...meta, lastBackupAt: timestamp(), settingsDirty: false }, "meta");
+      });
+    },
+
+    async exportAll() {
+      return readDataset(writeTx());
+    },
+
+    async importAll(data: Dataset, mode: ImportMode) {
+      // Kiểm tra toàn bộ trước khi động tới dữ liệu đang có
+      const incoming = datasetSchema.parse(data);
+      await write(async (tx) => {
+        const current = await readDataset(tx);
+        const meta = await readMeta(tx);
+        // Máy mới chỉ có dữ liệu mẫu thì "gộp" cũng là thay thế, để không lẫn dữ liệu mẫu vào
+        const next =
+          mode === "replace" || meta.pristine
+            ? { ...incoming, settings: { ...incoming.settings, currentUserName: current.settings.currentUserName } }
+            : mergeDatasets(incoming, current, { preferLocalSettings: meta.settingsDirty });
+        await Promise.all(ALL_STORES.filter((s) => s !== "kv").map((s) => tx.objectStore(s).clear()));
+        await putDataset(tx, next);
+        await touch(tx, { settingsDirty: false });
+      });
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    close() {
+      listeners.clear();
+      channel?.close();
+      db.close();
+    },
+  };
+}
