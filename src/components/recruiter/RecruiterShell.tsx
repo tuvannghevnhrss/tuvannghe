@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { backupStatus } from "@/lib/recruiter/backup";
-import { countUnbackedUp, shouldShowWelcome } from "@/lib/recruiter/onboarding";
+import { countUnbackedUp, welcomeKind } from "@/lib/recruiter/onboarding";
 import { toIsoDate } from "@/lib/recruiter/dates";
 import { createLocalStore } from "@/lib/recruiter/store/localStore";
 import type { RecruiterStore } from "@/lib/recruiter/store/RecruiterStore";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { AiConfigProvider } from "./AiConfigContext";
 import { CandidateDrawerProvider } from "./CandidateDrawer";
 import { CvQueueProvider } from "./cvQueue";
+import { NamePrompt, WhoAmI } from "./CurrentUser";
 import { FileLinkProvider, useFileLink } from "./FileLinkContext";
 import SafariBanner from "./SafariBanner";
 import WelcomeDialog from "./WelcomeDialog";
@@ -90,7 +91,7 @@ function Frame({ children }: { children: ReactNode }) {
   const [welcomed, setWelcomed] = useState(false);
   const changed = data && meta ? countUnbackedUp(data, meta) : 0;
   const status = meta ? backupStatus(meta, toIsoDate(new Date()), changed) : null;
-  const showWelcome = !!data && !!meta && !welcomed && shouldShowWelcome(meta, data.settings);
+  const welcome = data && meta && !welcomed ? welcomeKind(meta, data.settings) : null;
 
   return (
     // sm:pt-4 bù phần thanh đầu trang cao 80px trong khi layout gốc chỉ chừa 64px
@@ -118,6 +119,7 @@ function Frame({ children }: { children: ReactNode }) {
       <div className="min-w-0 flex-1 space-y-4">
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 print:hidden">
           <strong className="min-w-0 truncate text-slate-900">{data?.settings.companyName || "Công ty của bạn"}</strong>
+          {data && <WhoAmI settings={data.settings} />}
           <span className="flex-1" />
           {status && (
             <span
@@ -153,7 +155,8 @@ function Frame({ children }: { children: ReactNode }) {
 
         {children}
       </div>
-      {showWelcome && data && <WelcomeDialog settings={data.settings} onDone={() => setWelcomed(true)} />}
+      {welcome === "full" && data && <WelcomeDialog settings={data.settings} onDone={() => setWelcomed(true)} />}
+      {welcome === "name" && <NamePrompt onDone={() => setWelcomed(true)} />}
     </div>
   );
 }

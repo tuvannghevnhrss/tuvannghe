@@ -7,6 +7,8 @@ import {
   safariBannerHidden,
   safariBannerHideUntil,
   shouldShowWelcome,
+  welcomeKind,
+  withStaffMember,
 } from "../../src/lib/recruiter/onboarding";
 import type { StoreMeta } from "../../src/lib/recruiter/store/RecruiterStore";
 import { candidate, dataset, moved } from "./fixtures";
@@ -30,6 +32,28 @@ describe("màn hình chào", () => {
 
   it("không hiện khi đã có dữ liệu và đã biết tên", () => {
     expect(shouldShowWelcome(meta(), settings("Lan"))).toBe(false);
+  });
+});
+
+describe("loại màn hình chào", () => {
+  it("lần đầu dùng: đủ 3 bước; đã có dữ liệu nhưng chưa biết tên: chỉ hỏi tên", () => {
+    expect(welcomeKind(meta({ pristine: true }), settings(""))).toBe("full");
+    expect(welcomeKind(meta({ pristine: true }), settings("Lan"))).toBe("full");
+    expect(welcomeKind(meta(), settings(" "))).toBe("name");
+    expect(welcomeKind(meta(), settings("Lan"))).toBeNull();
+  });
+});
+
+describe("thêm tên vào danh sách nhân viên", () => {
+  it("thêm tên mới, bỏ khoảng trắng thừa", () => {
+    expect(withStaffMember(["Lan"], "  Hoa ")).toEqual(["Lan", "Hoa"]);
+    expect(withStaffMember([], "Hoa")).toEqual(["Hoa"]);
+  });
+
+  it("tên đã có (không phân biệt hoa thường) hoặc rỗng thì giữ nguyên mảng cũ", () => {
+    const staff = ["Lan", "Minh"];
+    expect(withStaffMember(staff, "lan")).toBe(staff);
+    expect(withStaffMember(staff, "  ")).toBe(staff);
   });
 });
 

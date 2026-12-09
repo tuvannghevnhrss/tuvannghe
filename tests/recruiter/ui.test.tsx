@@ -400,6 +400,75 @@ describe("giao diện nhà tuyển dụng", () => {
     store.close();
   });
 
+  describe("Tôi là", () => {
+    const bar = () => screen.getByLabelText("Tôi là") as HTMLInputElement;
+
+    it("chọn một tên có sẵn thì áp dụng ngay, không đổi danh sách nhân viên", async () => {
+      const store = await inspect();
+      await store.saveSettings({ staff: ["Lan", "Minh"], currentUserName: "Lan" });
+      mount(<SettingsPage />);
+      await waitFor(() => expect(bar().value).toBe("Lan"));
+      type("Tôi là", "Minh");
+      await waitFor(async () => expect((await store.getSettings()).currentUserName).toBe("Minh"));
+      expect((await store.getSettings()).staff).toEqual(["Lan", "Minh"]);
+      store.close();
+    });
+
+    it("gõ tên mới rồi rời ô: lưu tên và tự thêm vào danh sách nhân viên", async () => {
+      const store = await inspect();
+      mount(<SettingsPage />);
+      await waitFor(() => expect(bar().value).toBe("Tester"));
+      type("Tôi là", "  Hoa ");
+      fireEvent.blur(bar());
+      await waitFor(async () => expect(await store.getSettings()).toMatchObject({ currentUserName: "Hoa" }));
+      expect((await store.getSettings()).staff).toContain("Hoa");
+      store.close();
+    });
+
+    it("để trống hoặc không đổi thì giữ tên cũ", async () => {
+      const store = await inspect();
+      mount(<SettingsPage />);
+      await waitFor(() => expect(bar().value).toBe("Tester"));
+      type("Tôi là", "");
+      fireEvent.blur(bar());
+      await waitFor(() => expect(bar().value).toBe("Tester"));
+      expect((await store.getSettings()).currentUserName).toBe("Tester");
+      store.close();
+    });
+
+    it("Người phụ trách ở trang Phân tích CV mặc định theo 'Tôi là', và đổi theo khi 'Tôi là' đổi", async () => {
+      mount(<CvAnalysisPage />);
+      const owner = async () => ((await screen.findByLabelText("Người phụ trách")) as HTMLSelectElement).value;
+      await waitFor(async () => expect(await owner()).toBe("Tester"));
+      type("Tôi là", "Hoa");
+      fireEvent.blur(bar());
+      await waitFor(async () => expect(await owner()).toBe("Hoa"));
+    });
+
+    it("đã có dữ liệu mà chưa biết tên: chỉ hỏi tên (không phải cả màn hình chào), rồi nhật ký ghi đúng người", async () => {
+      userId = crypto.randomUUID();
+      const seed = await inspect();
+      await seed.saveSettings({ companyName: "ACME" }); // đã có dữ liệu riêng, chưa có "Tôi là"
+      seed.close();
+      mount(<SettingsPage />);
+      const dialog = within(await screen.findByRole("dialog", { name: "Bạn là ai?" }));
+      expect(screen.queryByRole("dialog", { name: "Chào mừng" })).toBeNull();
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+      expect(screen.getByRole("dialog", { name: "Bạn là ai?" })).toBeTruthy();
+      expect((dialog.getByRole("button", { name: "Tiếp tục" }) as HTMLButtonElement).disabled).toBe(true);
+
+      type("Tôi là", "Phạm Lan", dialog);
+      click("Tiếp tục", dialog);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+      const store = await inspect();
+      expect(await store.getSettings()).toMatchObject({ currentUserName: "Phạm Lan" });
+      const { id } = await store.upsert("candidates", { fullName: "An", status: "Đạt sàng lọc" });
+      expect((await store.listActivities(id)).every((a) => a.by === "Phạm Lan")).toBe(true);
+      store.close();
+    });
+  });
+
   describe("bảo vệ dữ liệu local", () => {
     it("màn hình chào: bắt buộc nhập 'Tôi là', không đóng được, hoàn tất thì lưu và không hiện lại", async () => {
       userId = crypto.randomUUID(); // người dùng mới

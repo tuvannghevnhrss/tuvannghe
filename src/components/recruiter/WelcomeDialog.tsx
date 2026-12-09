@@ -2,6 +2,7 @@
 
 /** Màn hình chào lần đầu: không đóng được bằng click ra ngoài hay phím Esc. */
 import { useState } from "react";
+import { withStaffMember } from "@/lib/recruiter/onboarding";
 import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Settings } from "@/lib/recruiter/types";
 import { useAiConfig } from "./AiConfigContext";
@@ -32,7 +33,7 @@ export default function WelcomeDialog({ settings, onDone }: { settings: Settings
         companyName: company.trim(),
         currentUserName: me,
         // người dùng là một nhân viên tuyển dụng: có tên trong danh sách "Phụ trách"
-        staff: settings.staff.includes(me) ? settings.staff : [...settings.staff, me],
+        staff: withStaffMember(settings.staff, me),
       });
       update({ mode: chosenMode });
       onDone();

@@ -2,8 +2,23 @@
 import type { StoreMeta } from "./store/RecruiterStore";
 import type { Dataset, Settings } from "./types";
 
-/** Lần đầu dùng (chưa có dữ liệu nào) hoặc chưa biết "Tôi là". */
-export const shouldShowWelcome = (meta: StoreMeta, settings: Settings) => meta.pristine || !settings.currentUserName.trim();
+/**
+ * "full": lần đầu dùng (chưa có dữ liệu nào) → màn hình chào 3 bước.
+ * "name": đã có dữ liệu nhưng chưa biết "Tôi là" → chỉ hỏi tên.
+ */
+export function welcomeKind(meta: StoreMeta, settings: Settings): "full" | "name" | null {
+  if (meta.pristine) return "full";
+  return settings.currentUserName.trim() ? null : "name";
+}
+
+export const shouldShowWelcome = (meta: StoreMeta, settings: Settings) => welcomeKind(meta, settings) !== null;
+
+/** Thêm tên vào danh sách nhân viên nếu chưa có (không phân biệt hoa thường); trả về chính mảng cũ nếu không đổi. */
+export function withStaffMember(staff: string[], name: string): string[] {
+  const me = name.trim();
+  if (!me || staff.some((s) => s.trim().toLowerCase() === me.toLowerCase())) return staff;
+  return [...staff, me];
+}
 
 /**
  * Safari, hoặc bất kỳ trình duyệt nào trên iPhone/iPad (đều dùng lõi WebKit, cùng chính sách lưu trữ).
