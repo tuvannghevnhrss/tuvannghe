@@ -7,9 +7,12 @@ import { RATE_LIMITS, resetRateLimits } from "../../src/lib/recruiter/server/api
 import { makeDocx, makePdf } from "../m3/helpers";
 
 let user: { id: string } | null;
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({
-  createSupabaseRouteServerClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }),
+  createSupabaseRouteServerClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) }, rpc }),
 }));
+const allowed = { data: [{ allowed: true, retry_after_seconds: 0 }], error: null };
+const blocked = (seconds: number) => ({ data: [{ allowed: false, retry_after_seconds: seconds }], error: null });
 
 const KEY = "sk-test-SECRET-KEY-123456";
 const CV_MARK = "NOI-DUNG-CV-BI-MAT";
@@ -19,6 +22,8 @@ const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   user = { id: "u1" };
   resetRateLimits();
+  rpc.mockReset();
+  rpc.mockResolvedValue(allowed);
   consoleSpies.forEach((s) => s.mockImplementation(() => {}));
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -136,14 +141,61 @@ describe("API nhà tuyển dụng", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string).response_format).toBeUndefined();
   });
 
-  it("giới hạn lượt theo từng người dùng", async () => {
-    fetchMock.mockImplementation(async () => openAiAnswer("OK"));
-    for (let i = 0; i < RATE_LIMITS.test; i++) await testKey(post(body));
-    const blocked = await testKey(post(body));
-    expect(blocked.headers.get("retry-after")).toBeTruthy();
-    await expectError(blocked, 429, "RATE_LIMIT");
-    user = { id: "u2" };
-    expect((await testKey(post(body))).status).toBe(200);
+  describe("giới hạn lượt gọi", () => {
+    it("database chặn: 429 kèm Retry-After đúng số giây, không gọi nhà cung cấp AI", async () => {
+      rpc.mockResolvedValue(blocked(1234));
+      const response = await analyze(post(body));
+      expect(response.headers.get("retry-after")).toBe("1234");
+      const data = await expectError(response, 429, "RATE_LIMIT");
+      expect(data.message).toContain("trong giờ này");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("hết lượt theo ngày: thông báo theo giờ, Retry-After theo giây", async () => {
+      rpc.mockResolvedValueOnce(allowed).mockResolvedValueOnce(blocked(7200));
+      const response = await analyze(post(body));
+      expect(response.headers.get("retry-after")).toBe("7200");
+      expect((await expectError(response, 429, "RATE_LIMIT")).message).toBe("Bạn đã dùng hết lượt trong ngày hôm nay. Hãy thử lại sau 2 giờ.");
+      expect(rpc.mock.calls.map(([, args]) => args.p_window)).toEqual(["hour", "day"]);
+    });
+
+    it.each([
+      [extract, () => upload(null), "extract", [["hour", 200], ["day", 500]]],
+      [analyze, () => post(body), "analyze", [["hour", 60], ["day", 300]]],
+      [rewrite, () => post({ text: "x", provider: "openai", model: "gpt-6-luna" }), "rewrite", [["hour", 60]]],
+      [testKey, () => post(body), "test", [["hour", 20]]],
+    ] as const)("mỗi route gọi đúng loại và mức giới hạn (%#)", async (route, request, bucket, windows) => {
+      fetchMock.mockResolvedValue(openAiAnswer("OK"));
+      await route(request());
+      expect(rpc.mock.calls.map(([name, args]) => [name, args.p_bucket, args.p_window, args.p_limit])).toEqual(
+        windows.map(([window, limit]) => ["recruiter_hit", bucket, window, limit]),
+      );
+    });
+
+    it("chưa đăng nhập thì không tốn lượt", async () => {
+      user = null;
+      await analyze(post(body));
+      expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["lỗi trả về", () => rpc.mockResolvedValue({ data: null, error: { message: "function recruiter_hit does not exist" } })],
+      ["ném ngoại lệ", () => rpc.mockRejectedValue(new Error("network"))],
+      ["dữ liệu lạ", () => rpc.mockResolvedValue({ data: [{ allowed: "yes" }], error: null })],
+      ["không có dòng nào", () => rpc.mockResolvedValue({ data: [], error: null })],
+    ])("RPC %s: vẫn cho dùng nhưng áp giới hạn dự phòng trong bộ nhớ, tính riêng từng người", async (_, breakRpc) => {
+      breakRpc();
+      fetchMock.mockImplementation(async () => openAiAnswer("OK"));
+      const limit = RATE_LIMITS.test.hour!;
+      for (let i = 0; i < limit; i++) expect((await testKey(post(body))).status).toBe(200);
+      const over = await testKey(post(body));
+      expect(over.headers.get("retry-after")).toBeTruthy();
+      await expectError(over, 429, "RATE_LIMIT");
+      user = { id: "u2" };
+      expect((await testKey(post(body))).status).toBe(200);
+      // cảnh báo vận hành (không chứa dữ liệu người dùng) để biết chưa chạy migration
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("recruiter_hit"));
+    });
   });
 
   it("đọc CV DOCX và trích liên hệ", async () => {

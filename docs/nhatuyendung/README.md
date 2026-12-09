@@ -74,7 +74,7 @@ Quy ước quan trọng:
 - Không đồng bộ thời gian thực. Làm nhóm qua file dùng chung chỉ có trên Chrome/Edge, và hai người ghi cùng lúc vẫn có thể gặp bản xung đột của OneDrive.
 - File CV tối đa 4 MB (Vercel giới hạn kích thước request). Không đọc được CV scan; người dùng dán chữ.
 - AI chỉ đọc 15.000 ký tự đầu của CV.
-- Giới hạn lượt gọi nằm trong bộ nhớ từng instance serverless, nên chỉ tương đối.
+- Giới hạn lượt gọi dùng database (mục 7). Nếu database lỗi hoặc chưa chạy migration thì dùng bộ nhớ từng instance serverless, nên chỉ tương đối.
 - Hàng chờ phân tích CV mất khi tải lại trang.
 
 ## 7. Việc cần làm trước khi phát hành
@@ -83,8 +83,37 @@ Quy ước quan trọng:
 - [ ] Gọi thử AI thật với cả ba nhà cung cấp.
 - [ ] Chạy hết tiêu chí nghiệm thu trong `PROMPT_MVP_LOCAL.md` trên trình duyệt thật, gồm kéo thả Kanban, mở email/Gmail/Zalo, in PDF, liên kết file Excel.
 - [ ] Mở file xuất từ web bằng bản HTML đang dùng.
+- [ ] Chạy migration giới hạn lượt gọi trên database Supabase (xem mục Migration database).
 - [ ] Rà trang `/privacy` để mô tả việc CV đi qua máy chủ và tới nhà cung cấp AI.
 - [ ] Quyết định có cần chức năng xóa hẳn dữ liệu cá nhân của ứng viên.
+
+## Migration database: giới hạn lượt gọi API
+
+Phân hệ chỉ cần một migration: `supabase/migrations/20261209_recruiter_rate_limits.sql` (bảng `recruiter_rate_limits` và hàm `recruiter_hit`).
+Chỉ lưu số lượt theo người dùng và khung giờ/ngày, không lưu nội dung request. Bảng bật RLS và không có policy, nên client không đọc hay ghi trực tiếp được.
+
+Chạy một trong hai cách:
+
+- Supabase CLI (đã `supabase login`): `supabase db query --linked -f supabase/migrations/20261209_recruiter_rate_limits.sql`
+- Hoặc dán nội dung file vào Supabase Dashboard → SQL Editor → Run.
+
+An toàn khi chạy lại. Hoàn tác: `supabase/rollbacks/20261209_recruiter_rate_limits_down.sql`.
+Hàm đã được kiểm thử trên Postgres thật (PGlite) trong `tests/recruiter/rateLimitSql.test.ts`, chưa chạy trên database Supabase của dự án.
+
+| API | Theo giờ | Theo ngày (giờ Việt Nam) |
+|---|---|---|
+| extract | 200 | 500 |
+| analyze | 60 | 300 |
+| rewrite | 60 | — |
+| test | 20 | — |
+
+Chỉnh ở `RATE_LIMITS` trong `src/lib/recruiter/server/api.ts`.
+
+Chưa chạy migration hoặc database lỗi: API vẫn dùng được, chuyển sang giới hạn trong bộ nhớ (chỉ tương đối) và ghi **một dòng** cảnh báo
+chứa `recruiter_hit` vào log server. Thấy dòng đó sau khi đã chạy migration nghĩa là hàm đang lỗi.
+
+Kiểm tra sau khi chạy: đăng nhập, bấm "Kiểm tra kết nối" vài lần, rồi vào SQL Editor chạy `select * from recruiter_rate_limits` sẽ thấy dòng đếm.
+Hàm tự dọn bản ghi cũ hơn 2 ngày thỉnh thoảng; muốn chắc chắn, bật `pg_cron` theo comment cuối file migration.
 
 ## 8. Giai đoạn 2 (chưa làm)
 

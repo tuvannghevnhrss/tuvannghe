@@ -24,36 +24,83 @@ export class ApiError extends Error {
 
 export const invalidInput = (message = "Dữ liệu gửi lên không hợp lệ.") => new ApiError(400, "INVALID_INPUT", message);
 
-const HOUR = 3_600_000;
-export const RATE_LIMITS = { extract: 200, analyze: 60, rewrite: 60, test: 20 } as const;
+type Bucket = "extract" | "analyze" | "rewrite" | "test";
+type Window = "hour" | "day";
 
-// TODO giai đoạn 2: chuyển sang Supabase/Upstash — bộ nhớ này riêng cho từng instance serverless.
-const hits = new Map<string, number[]>();
+/** Số lượt tối đa mỗi người dùng theo giờ và theo ngày (ngày tính theo giờ Việt Nam). */
+export const RATE_LIMITS: Record<Bucket, Partial<Record<Window, number>>> = {
+  extract: { hour: 200, day: 500 },
+  analyze: { hour: 60, day: 300 },
+  rewrite: { hour: 60 },
+  test: { hour: 20 },
+};
 
-export function resetRateLimits() {
-  hits.clear();
-}
-
-function checkRateLimit(userId: string, bucket: keyof typeof RATE_LIMITS, now = Date.now()) {
-  const key = `${bucket}:${userId}`;
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < HOUR);
-  if (recent.length >= RATE_LIMITS[bucket]) {
-    hits.set(key, recent);
-    const wait = Math.ceil((recent[0] + HOUR - now) / 1000);
-    throw new RateLimitError(wait);
-  }
-  recent.push(now);
-  hits.set(key, recent);
-}
+const WINDOW_MS: Record<Window, number> = { hour: 3_600_000, day: 86_400_000 };
 
 class RateLimitError extends ApiError {
-  constructor(public readonly retryAfter: number) {
-    super(429, "RATE_LIMIT", `Bạn đã dùng hết lượt trong giờ này. Hãy thử lại sau ${Math.ceil(retryAfter / 60)} phút.`);
+  constructor(
+    public readonly retryAfter: number,
+    window: Window,
+  ) {
+    const wait = window === "day" ? `${Math.ceil(retryAfter / 3600)} giờ` : `${Math.ceil(retryAfter / 60)} phút`;
+    super(429, "RATE_LIMIT", `Bạn đã dùng hết lượt ${window === "day" ? "trong ngày hôm nay" : "trong giờ này"}. Hãy thử lại sau ${wait}.`);
+  }
+}
+
+type RouteClient = Awaited<ReturnType<typeof createSupabaseRouteServerClient>>;
+
+/** Gọi hàm Postgres recruiter_hit (xem supabase/migrations/20261209_recruiter_rate_limits.sql). null nếu không dùng được. */
+async function hitDatabase(supabase: RouteClient, bucket: Bucket, limit: number, window: Window) {
+  try {
+    const { data, error } = await supabase.rpc("recruiter_hit", { p_bucket: bucket, p_limit: limit, p_window: window });
+    const row = Array.isArray(data) ? data[0] : null;
+    if (error || !row || typeof row.allowed !== "boolean") return null;
+    return { allowed: row.allowed, retryAfter: Number(row.retry_after_seconds) || 60 };
+  } catch {
+    return null;
+  }
+}
+
+// Lớp dự phòng khi database lỗi hoặc chưa chạy migration. Bộ nhớ riêng từng instance serverless nên chỉ có tác dụng tương đối.
+const memoryHits = new Map<string, number[]>();
+let warned = false;
+
+export function resetRateLimits() {
+  memoryHits.clear();
+  warned = false;
+}
+
+function hitMemory(userId: string, bucket: Bucket, window: Window, limit: number, now = Date.now()) {
+  const key = `${bucket}:${window}:${userId}`;
+  const recent = (memoryHits.get(key) ?? []).filter((t) => now - t < WINDOW_MS[window]);
+  if (recent.length >= limit) {
+    memoryHits.set(key, recent);
+    throw new RateLimitError(Math.ceil((recent[0] + WINDOW_MS[window] - now) / 1000), window);
+  }
+  recent.push(now);
+  memoryHits.set(key, recent);
+}
+
+async function checkRateLimit(supabase: RouteClient, userId: string, bucket: Bucket) {
+  for (const window of ["hour", "day"] as const) {
+    const limit = RATE_LIMITS[bucket][window];
+    if (!limit) continue;
+    const verdict = await hitDatabase(supabase, bucket, limit, window);
+    if (!verdict) {
+      // database tạm lỗi thì vẫn cho dùng, nhưng áp giới hạn trong bộ nhớ
+      if (!warned) {
+        warned = true;
+        console.warn("[nhatuyendung] Không gọi được recruiter_hit, dùng giới hạn dự phòng trong bộ nhớ.");
+      }
+      hitMemory(userId, bucket, window, limit);
+    } else if (!verdict.allowed) {
+      throw new RateLimitError(verdict.retryAfter, window);
+    }
   }
 }
 
 /** Bọc một route: bắt buộc đăng nhập, giới hạn lượt, đổi mọi lỗi thành thông báo an toàn. */
-export function recruiterRoute(bucket: keyof typeof RATE_LIMITS, handler: (req: Request) => Promise<unknown>) {
+export function recruiterRoute(bucket: Bucket, handler: (req: Request) => Promise<unknown>) {
   return async (req: Request) => {
     try {
       const supabase = await createSupabaseRouteServerClient();
@@ -61,7 +108,7 @@ export function recruiterRoute(bucket: keyof typeof RATE_LIMITS, handler: (req: 
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) throw new ApiError(401, "AUTH_REQUIRED", "Vui lòng đăng nhập.");
-      checkRateLimit(user.id, bucket);
+      await checkRateLimit(supabase, user.id, bucket);
       return reply(await handler(req));
     } catch (err) {
       if (err instanceof RateLimitError) {
