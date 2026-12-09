@@ -1,23 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
 import { buildTodo } from "@/lib/recruiter/candidateViews";
 import { toIsoDate } from "@/lib/recruiter/dates";
 import type { Candidate } from "@/lib/recruiter/types";
 import { useOpenCandidate } from "./CandidateDrawer";
 
-const PREVIEW = 8;
+/** Mỗi ô chỉ hiện số dòng này; còn lại mở sang danh sách Ứng viên đã lọc sẵn. */
+export const TODO_MAX_ROWS = 5;
+
+export const todoListHref = (key: string) => `/nhatuyendung/app/ung-vien?todo=${encodeURIComponent(key)}`;
 
 /** "Việc cần làm": lịch PV, offer quá hạn, CV tồn, sắp nhận việc, hồ sơ bị bỏ quên. */
 export default function TodoPanel({ candidates }: { candidates: Candidate[] }) {
   const openCandidate = useOpenCandidate();
-  const [expanded, setExpanded] = useState("");
   const groups = buildTodo(candidates, toIsoDate(new Date()));
 
   return (
     <section aria-label="Việc cần làm" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
       {groups.map((group) => {
-        const shown = expanded === group.key ? group.items : group.items.slice(0, PREVIEW);
+        const more = group.items.length - TODO_MAX_ROWS;
         return (
           <div key={group.key} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
             <h3 className="flex items-start justify-between gap-2 text-xs font-semibold text-slate-900">
@@ -28,18 +30,25 @@ export default function TodoPanel({ candidates }: { candidates: Candidate[] }) {
             </h3>
             {!group.items.length && <p className="mt-1 text-xs text-slate-500">Không có</p>}
             <ul className="mt-1">
-              {shown.map(({ candidate, detail }) => (
-                <li key={candidate.id}>
-                  <button type="button" onClick={() => openCandidate(candidate.id)} className="w-full break-words py-0.5 text-left text-sm text-blue-700 hover:underline">
-                    {candidate.fullName} · {detail}
+              {group.items.slice(0, TODO_MAX_ROWS).map(({ candidate, detail }) => (
+                <li key={candidate.id} className="min-w-0">
+                  {/* tên cắt bằng dấu ba chấm; thông tin phụ nằm dòng riêng nên không bị ngắt giữa chừng */}
+                  <button
+                    type="button"
+                    title={candidate.fullName}
+                    onClick={() => openCandidate(candidate.id)}
+                    className="block w-full min-w-0 py-1 text-left hover:underline"
+                  >
+                    <span className="block truncate text-sm font-medium text-blue-700">{candidate.fullName}</span>
+                    <span className="block truncate text-xs text-slate-500">{detail}</span>
                   </button>
                 </li>
               ))}
             </ul>
-            {group.items.length > PREVIEW && (
-              <button type="button" className="text-xs text-slate-500 underline" onClick={() => setExpanded(expanded === group.key ? "" : group.key)}>
-                {expanded === group.key ? "Thu gọn" : `+${group.items.length - PREVIEW} nữa`}
-              </button>
+            {more > 0 && (
+              <Link href={todoListHref(group.key)} className="mt-1 inline-block text-xs text-slate-600 underline hover:text-blue-700">
+                +{more} nữa
+              </Link>
             )}
           </div>
         );

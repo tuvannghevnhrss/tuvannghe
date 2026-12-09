@@ -400,6 +400,68 @@ describe("giao diện nhà tuyển dụng", () => {
     store.close();
   });
 
+  describe("việc cần làm gọn", () => {
+    const LONG = "Nguyễn Thị Hồng Ngọc Phương Thảo Anh Minh Khôi";
+    async function seedStale(count: number) {
+      const store = await inspect();
+      for (let i = 0; i < count; i++) {
+        await store.upsert("candidates", { fullName: i === 0 ? LONG : `Cũ ${i}`, jobId: "VT001", receivedDate: `2026-0${1 + (i % 9)}-1${i % 9}` });
+      }
+      return store;
+    }
+
+    it("tối đa 5 dòng mỗi ô; tên cắt gọn, thông tin phụ ở dòng riêng; phần còn lại là liên kết '+N nữa'", async () => {
+      const store = await seedStale(7);
+      mount(<CandidatesPage />);
+      const panel = within(await screen.findByLabelText("Việc cần làm"));
+      const group = panel.getByText("CV mới tồn từ 2 ngày").closest("div")!;
+      const rows = within(group).getAllByRole("button");
+      expect(rows).toHaveLength(5);
+      const name = within(group).getByText(LONG);
+      expect(name.className).toContain("truncate");
+      expect(name.getAttribute("class")).toContain("block");
+      expect(rows[0].getAttribute("title")).toBe(LONG);
+      expect(rows[0].querySelectorAll("span")).toHaveLength(2); // tên + thông tin phụ, mỗi thứ một dòng
+      expect(rows[0].querySelectorAll("span")[1].textContent).toMatch(/^nhận \d{2}\/\d{2}\/\d{4}$/);
+      const more = within(group).getByRole("link", { name: "+2 nữa" });
+      expect(more.getAttribute("href")).toBe("/nhatuyendung/app/ung-vien?todo=stale");
+      store.close();
+    });
+
+    it("ô có ít hơn 6 hồ sơ thì không có '+N nữa'", async () => {
+      const store = await seedStale(5);
+      mount(<CandidatesPage />);
+      const panel = within(await screen.findByLabelText("Việc cần làm"));
+      expect(panel.getAllByText(/^nhận /)).toHaveLength(5);
+      expect(panel.queryByRole("link", { name: /nữa/ })).toBeNull();
+      store.close();
+    });
+
+    it("mở từ '+N nữa': danh sách Ứng viên chỉ gồm nhóm đó, bộ lọc ẩn, có nút Bỏ lọc", async () => {
+      const store = await seedStale(7);
+      await store.upsert("candidates", { fullName: "Mới tinh", jobId: "VT001" }); // CV hôm nay, không thuộc nhóm tồn
+      search = "todo=stale";
+      mount(<CandidatesPage />);
+      expect((await screen.findByText(/Đang xem việc cần làm/)).textContent).toContain("CV mới tồn từ 2 ngày");
+      expect(screen.getByText(/Đang xem việc cần làm/).textContent).toContain("(7)");
+      const table = screen.getByRole("table");
+      expect(within(table).getAllByRole("row")).toHaveLength(1 + 7);
+      expect(within(table).queryByText("Mới tinh")).toBeNull();
+      expect(screen.queryByLabelText("Tìm (tên, SĐT, email)")).toBeNull();
+      expect(screen.getByRole("link", { name: "Bỏ lọc" }).getAttribute("href")).toBe("/nhatuyendung/app/ung-vien");
+      store.close();
+    });
+
+    it("mã nhóm lạ thì bỏ qua và hiện danh sách bình thường", async () => {
+      const store = await seedStale(2);
+      search = "todo=khong-co";
+      mount(<CandidatesPage />);
+      expect(await screen.findByLabelText("Tìm (tên, SĐT, email)")).toBeTruthy();
+      expect(screen.queryByText(/Đang xem việc cần làm/)).toBeNull();
+      store.close();
+    });
+  });
+
   describe("Tôi là", () => {
     const bar = () => screen.getByLabelText("Tôi là") as HTMLInputElement;
 

@@ -1,19 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import CandidateTable from "@/components/recruiter/CandidateTable";
 import { DateInput } from "@/components/recruiter/DateInput";
 import KanbanBoard from "@/components/recruiter/KanbanBoard";
 import TodoPanel from "@/components/recruiter/TodoPanel";
 import { Button, Card, Field, inputClass } from "@/components/recruiter/ui";
-import { ACTIVE_FILTER, DEFAULT_FILTER, filterCandidates, type CandidateFilter } from "@/lib/recruiter/candidateViews";
+import { ACTIVE_FILTER, buildTodo, DEFAULT_FILTER, filterCandidates, type CandidateFilter } from "@/lib/recruiter/candidateViews";
 import { ALL_STATUSES } from "@/lib/recruiter/constants";
+import { toIsoDate } from "@/lib/recruiter/dates";
 import { useRecruiterData } from "@/lib/recruiter/store/useRecruiter";
 
 const unique = (list: string[]) => [...new Set(list.filter(Boolean))];
 
-export default function CandidatesPage() {
+function Candidates() {
+  const todoKey = useSearchParams().get("todo");
   const { data } = useRecruiterData();
   const [view, setView] = useState<"table" | "kanban">("table");
   const [filter, setFilter] = useState<CandidateFilter>(DEFAULT_FILTER);
@@ -22,7 +25,11 @@ export default function CandidatesPage() {
 
   const set = <K extends keyof CandidateFilter>(key: K, value: CandidateFilter[K]) => setFilter((f) => ({ ...f, [key]: value }));
   // Kanban đã chia cột theo trạng thái nên không lọc trạng thái
-  const list = filterCandidates(data.candidates, view === "kanban" ? { ...filter, status: "" } : filter);
+  // mở từ "+N nữa" của một ô Việc cần làm: hiện đúng nhóm đó, bỏ qua bộ lọc
+  const todo = todoKey ? buildTodo(data.candidates, toIsoDate(new Date())).find((g) => g.key === todoKey) : undefined;
+  const list = todo
+    ? todo.items.map((i) => i.candidate)
+    : filterCandidates(data.candidates, view === "kanban" ? { ...filter, status: "" } : filter);
   const sources = unique([...data.settings.sources, ...data.candidates.map((c) => c.source)]);
   const owners = unique([...data.settings.staff, ...data.candidates.map((c) => c.owner)]);
 
@@ -40,33 +47,44 @@ export default function CandidatesPage() {
       <TodoPanel candidates={data.candidates} />
 
       <Card>
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <Field label="Tìm (tên, SĐT, email)" className="col-span-2 sm:col-span-1">
-            <input type="search" className={inputClass} value={filter.query} onChange={(e) => set("query", e.target.value)} placeholder="Nhập để tìm..." />
-          </Field>
-          {select("jobId", "Vị trí", data.jobs.map((j) => [j.id, j.title]))}
-          {view === "table" && (
-            <Field label="Trạng thái">
-              <select className={inputClass} value={filter.status} onChange={(e) => set("status", e.target.value as CandidateFilter["status"])}>
-                <option value={ACTIVE_FILTER}>Đang xử lý</option>
-                <option value="">Tất cả</option>
-                {ALL_STATUSES.map((s) => <option key={s}>{s}</option>)}
-              </select>
+        {todo ? (
+          <p className="flex flex-wrap items-center gap-3 rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-900">
+            <span className="min-w-0 flex-1">
+              Đang xem việc cần làm: <b>{todo.title}</b> ({todo.items.length})
+            </span>
+            <Link href="/nhatuyendung/app/ung-vien" className="rounded-lg border border-orange-300 bg-white px-3 py-1 font-medium">
+              Bỏ lọc
+            </Link>
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <Field label="Tìm (tên, SĐT, email)" className="col-span-2 sm:col-span-1">
+              <input type="search" className={inputClass} value={filter.query} onChange={(e) => set("query", e.target.value)} placeholder="Nhập để tìm..." />
             </Field>
-          )}
-          {select("source", "Nguồn", sources.map((s) => [s, s]))}
-          {select("owner", "Phụ trách", owners.map((s) => [s, s]))}
-          <Field label="Nhận CV từ">
-            <DateInput value={filter.from} onChange={(v) => set("from", v)} />
-          </Field>
-          <Field label="đến">
-            <DateInput value={filter.to} onChange={(v) => set("to", v)} />
-          </Field>
-        </div>
+            {select("jobId", "Vị trí", data.jobs.map((j) => [j.id, j.title]))}
+            {view === "table" && (
+              <Field label="Trạng thái">
+                <select className={inputClass} value={filter.status} onChange={(e) => set("status", e.target.value as CandidateFilter["status"])}>
+                  <option value={ACTIVE_FILTER}>Đang xử lý</option>
+                  <option value="">Tất cả</option>
+                  {ALL_STATUSES.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </Field>
+            )}
+            {select("source", "Nguồn", sources.map((s) => [s, s]))}
+            {select("owner", "Phụ trách", owners.map((s) => [s, s]))}
+            <Field label="Nhận CV từ">
+              <DateInput value={filter.from} onChange={(v) => set("from", v)} />
+            </Field>
+            <Field label="đến">
+              <DateInput value={filter.to} onChange={(v) => set("to", v)} />
+            </Field>
+          </div>
+        )}
 
         <div className="my-3 flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-600">{list.length} ứng viên</span>
-          <Button size="sm" onClick={() => setFilter(DEFAULT_FILTER)}>Xóa bộ lọc</Button>
+          {!todo && <Button size="sm" onClick={() => setFilter(DEFAULT_FILTER)}>Xóa bộ lọc</Button>}
           <span className="flex-1" />
           <div role="group" aria-label="Chế độ xem" className="flex gap-1">
             {(["table", "kanban"] as const).map((v) => (
@@ -91,5 +109,13 @@ export default function CandidatesPage() {
         )}
       </Card>
     </>
+  );
+}
+
+export default function CandidatesPage() {
+  return (
+    <Suspense fallback={null}>
+      <Candidates />
+    </Suspense>
   );
 }
