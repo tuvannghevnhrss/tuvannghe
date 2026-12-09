@@ -21,7 +21,7 @@ export default function GuidePage() {
       <Section title="Lần đầu (làm một lần)">
         <ol className="list-decimal space-y-1 pl-5">
           <li><App to="/cai-dat">Cài đặt</App>: nhập tên công ty, SĐT và email tuyển dụng, địa điểm phỏng vấn, nguồn tuyển, nhân viên, và chọn “Tôi là”.</li>
-          <li><App to="/vi-tri">Vị trí tuyển</App>: nhập mô tả công việc và ghi rõ yêu cầu BẮT BUỘC, ƯU TIÊN. AI chấm theo đúng nội dung này.</li>
+          <li><App to="/vi-tri">Vị trí tuyển</App>: nhập mô tả công việc và ghi rõ yêu cầu BẮT BUỘC, ƯU TIÊN. AI chấm theo đúng nội dung này. Tuyển lại vị trí cũ thì bấm “Mở đợt tuyển mới”: báo cáo tiến độ chỉ tính CV nhận từ ngày mở đợt.</li>
           <li>Chỉnh lại các mẫu tin nhắn cho đúng giọng công ty.</li>
           <li>Chọn cách dùng AI: <b>miễn phí</b> (copy-dán với ChatGPT, Gemini, Claude bản web) hoặc <b>tự động</b> (API key của bạn, nhà cung cấp tính phí).</li>
           <li>Đã dùng bản HTML: <App to="/cai-dat#du-lieu">nhập file Excel cũ</App> và chọn “Thay thế”.</li>
