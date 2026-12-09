@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { DateInput } from "@/components/recruiter/DateInput";
 import Modal from "@/components/recruiter/Modal";
 import { Button, Card, Field, inputClass, useToast } from "@/components/recruiter/ui";
 import { JOB_STATUSES } from "@/lib/recruiter/constants";
@@ -119,10 +120,10 @@ export default function JobsPage() {
                 onChange={(e) => set("headcount", Math.max(0, Math.trunc(Number(e.target.value) || 0)))} />
             </Field>
             <Field label="Ngày mở đợt tuyển">
-              <input type="date" className={inputClass} value={form.openedAt} onChange={(e) => set("openedAt", e.target.value)} />
+              <DateInput value={form.openedAt} onChange={(v) => set("openedAt", v)} />
             </Field>
             <Field label="Hạn tuyển">
-              <input type="date" className={inputClass} value={form.deadline} onChange={(e) => set("deadline", e.target.value)} />
+              <DateInput value={form.deadline} onChange={(v) => set("deadline", v)} />
             </Field>
             <Field label="Trạng thái">
               <select className={inputClass} value={form.status} onChange={(e) => set("status", e.target.value as JobStatus)}>

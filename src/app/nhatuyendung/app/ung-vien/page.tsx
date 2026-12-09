@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import CandidateTable from "@/components/recruiter/CandidateTable";
+import { DateInput } from "@/components/recruiter/DateInput";
 import KanbanBoard from "@/components/recruiter/KanbanBoard";
 import TodoPanel from "@/components/recruiter/TodoPanel";
 import { Button, Card, Field, inputClass } from "@/components/recruiter/ui";
@@ -56,10 +57,10 @@ export default function CandidatesPage() {
           {select("source", "Nguồn", sources.map((s) => [s, s]))}
           {select("owner", "Phụ trách", owners.map((s) => [s, s]))}
           <Field label="Nhận CV từ">
-            <input type="date" className={inputClass} value={filter.from} onChange={(e) => set("from", e.target.value)} />
+            <DateInput value={filter.from} onChange={(v) => set("from", v)} />
           </Field>
           <Field label="đến">
-            <input type="date" className={inputClass} value={filter.to} onChange={(e) => set("to", e.target.value)} />
+            <DateInput value={filter.to} onChange={(v) => set("to", v)} />
           </Field>
         </div>
 

@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/recruiter/dates";
 import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Activity, Candidate, Dataset, Status } from "@/lib/recruiter/types";
 import { GradeBadge, StatusBadge } from "./badges";
+import { DateInput, TimeInput } from "./DateInput";
 import Modal from "./Modal";
 import { Button, Field, inputClass, useToast } from "./ui";
 
@@ -120,7 +121,13 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
 
   const input = (key: TextField, label: string, type = "text", placeholder = "") => (
     <Field label={label}>
-      <input type={type} placeholder={placeholder} className={inputClass} value={value(key)} onChange={(e) => set(key, e.target.value)} />
+      {type === "date" ? (
+        <DateInput value={value(key)} onChange={(v) => set(key, v)} />
+      ) : type === "time" ? (
+        <TimeInput value={value(key)} onChange={(v) => set(key, v)} />
+      ) : (
+        <input type={type} placeholder={placeholder} className={inputClass} value={value(key)} onChange={(e) => set(key, e.target.value)} />
+      )}
     </Field>
   );
   const area = (key: TextField, label: string) => (

@@ -3,7 +3,7 @@
 import "fake-indexeddb/auto";
 import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JobsPage from "../../src/app/nhatuyendung/app/vi-tri/page";
 import ReportsPage from "../../src/app/nhatuyendung/app/bao-cao/page";
@@ -12,6 +12,7 @@ import MessagesPage from "../../src/app/nhatuyendung/app/tin-nhan/page";
 import CandidatesPage from "../../src/app/nhatuyendung/app/ung-vien/page";
 import CvAnalysisPage from "../../src/app/nhatuyendung/app/phan-tich-cv/page";
 import SettingsPage from "../../src/app/nhatuyendung/app/cai-dat/page";
+import { DateInput, TimeInput } from "../../src/components/recruiter/DateInput";
 import RecruiterShell from "../../src/components/recruiter/RecruiterShell";
 import { aiConfigKey } from "../../src/lib/recruiter/ai/config";
 import { parseAiResult } from "../../src/lib/recruiter/ai/parseResult";
@@ -132,12 +133,15 @@ describe("giao diện nhà tuyển dụng", () => {
     click("Cập nhật trạng thái", drawer);
     await drawer.findByText(/Mới → Gửi offer/);
     const offerDate = drawer.getByLabelText("Ngày gửi offer") as HTMLInputElement;
-    expect(offerDate.value).not.toBe("");
+    // ô hiển thị dd/mm/yyyy, dữ liệu lưu YYYY-MM-DD
+    expect(offerDate.value).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
 
     type("Ghi chú chung", "gọi lại thứ 5", drawer);
     click("Lưu thông tin", drawer);
     await waitFor(async () => expect((await store.get("candidates", id))?.note).toBe("gọi lại thứ 5"));
-    expect(await store.get("candidates", id)).toMatchObject({ status: "Gửi offer", offerSalary: "15 triệu", offerDate: offerDate.value });
+    const stored = await store.get("candidates", id);
+    expect(stored).toMatchObject({ status: "Gửi offer", offerSalary: "15 triệu", offerDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    expect(offerDate.value).toBe(stored!.offerDate.split("-").reverse().join("/"));
 
     type("Ghi chú nhanh", "đã gọi", drawer);
     click("Thêm", drawer);
@@ -495,6 +499,96 @@ describe("giao diện nhà tuyển dụng", () => {
       for (let i = 0; i < 21; i++) await store.upsert("candidates", { fullName: `Ứng viên ${i}` });
       mount(<SettingsPage />);
       expect((await screen.findByText(/21 hồ sơ mới hoặc đã sửa chưa sao lưu/)).textContent).toContain("hãy bấm Sao lưu Excel");
+      store.close();
+    });
+  });
+
+  describe("ô ngày và giờ dd/mm/yyyy", () => {
+    function Harness({ initial = "", time = false }: { initial?: string; time?: boolean }) {
+      const [value, setValue] = useState(initial);
+      return (
+        <>
+          <label>
+            {time ? "Giờ thử" : "Ngày thử"}
+            {time ? <TimeInput value={value} onChange={setValue} /> : <DateInput value={value} onChange={setValue} />}
+          </label>
+          <output data-testid="stored">{value}</output>
+        </>
+      );
+    }
+    const stored = () => screen.getByTestId("stored").textContent;
+
+    it("hiển thị dd/mm/yyyy dù giá trị lưu là YYYY-MM-DD; gõ nhiều kiểu đều ra cùng một ngày", () => {
+      render(<Harness initial="2026-12-08" />);
+      const input = screen.getByLabelText("Ngày thử") as HTMLInputElement;
+      expect(input.value).toBe("08/12/2026");
+      for (const typed of ["9/1/2027", "09-01-2027", "09.01.2027", "09012027"]) {
+        fireEvent.change(input, { target: { value: typed } });
+        expect(stored()).toBe("2027-01-09");
+      }
+      fireEvent.blur(input);
+      expect(input.value).toBe("09/01/2027");
+    });
+
+    it("gõ dở không báo lỗi; rời ô mà ngày sai thì báo lỗi, giữ chữ đã gõ và giữ giá trị cũ", () => {
+      render(<Harness initial="2026-12-08" />);
+      const input = screen.getByLabelText("Ngày thử") as HTMLInputElement;
+      fireEvent.change(input, { target: { value: "31/02/20" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+      fireEvent.change(input, { target: { value: "31/02/2026" } });
+      fireEvent.blur(input);
+      expect(screen.getByRole("alert").textContent).toContain("Ngày không hợp lệ");
+      expect(input.value).toBe("31/02/2026");
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(stored()).toBe("2026-12-08");
+      fireEvent.change(input, { target: { value: "01/03/2026" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(stored()).toBe("2026-03-01");
+    });
+
+    it("xóa hết chữ thì giá trị trống; chọn từ lịch cập nhật ô chữ", () => {
+      render(<Harness initial="2026-12-08" />);
+      const input = screen.getByLabelText("Ngày thử") as HTMLInputElement;
+      fireEvent.change(input, { target: { value: "" } });
+      fireEvent.blur(input);
+      expect(stored()).toBe("");
+      expect(input.value).toBe("");
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      const picker = document.querySelector('input[type="date"]') as HTMLInputElement;
+      expect(screen.getByRole("button", { name: "Chọn ngày từ lịch" })).toBeTruthy();
+      fireEvent.change(picker, { target: { value: "2026-05-04" } });
+      expect(stored()).toBe("2026-05-04");
+      expect(input.value).toBe("04/05/2026");
+    });
+
+    it("ô giờ: 24 giờ, chấp nhận 9h30 và báo lỗi giờ sai", () => {
+      render(<Harness time />);
+      const input = screen.getByLabelText("Giờ thử") as HTMLInputElement;
+      fireEvent.change(input, { target: { value: "9h30" } });
+      expect(stored()).toBe("09:30");
+      fireEvent.blur(input);
+      expect(input.value).toBe("09:30");
+      fireEvent.change(input, { target: { value: "25:00" } });
+      fireEvent.blur(input);
+      expect(screen.getByRole("alert").textContent).toContain("Giờ không hợp lệ");
+      expect(stored()).toBe("09:30");
+    });
+
+    it("trong hồ sơ ứng viên: lịch phỏng vấn nhập dd/mm/yyyy được lưu đúng ngày", async () => {
+      const store = await inspect();
+      const { id } = await store.upsert("candidates", { fullName: "Xuân" });
+      mount(<CandidatesPage />);
+      fireEvent.click(await screen.findByText("Xuân", { selector: "td button" }));
+      const drawer = within(await screen.findByRole("dialog"));
+      type("Ngày PV", "8/12/2026", drawer);
+      type("Giờ PV", "9h30", drawer);
+      // trình duyệt thật rời ô (blur) trước khi bấm nút Lưu
+      fireEvent.blur(drawer.getByLabelText("Ngày PV"));
+      fireEvent.blur(drawer.getByLabelText("Giờ PV"));
+      click("Lưu thông tin", drawer);
+      await waitFor(async () => expect(await store.get("candidates", id)).toMatchObject({ interviewDate: "2026-12-08", interviewTime: "09:30" }));
+      await waitFor(() => expect((drawer.getByLabelText("Ngày PV") as HTMLInputElement).value).toBe("08/12/2026"));
       store.close();
     });
   });

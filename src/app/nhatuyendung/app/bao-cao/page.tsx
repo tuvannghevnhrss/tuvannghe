@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { DateInput } from "@/components/recruiter/DateInput";
 import CompareView from "@/components/recruiter/CompareView";
 import PivotView from "@/components/recruiter/PivotView";
 import ReportView from "@/components/recruiter/ReportView";
@@ -94,10 +95,10 @@ export default function ReportsPage() {
       <Card className="print:hidden">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <Field label="Nhận CV từ ngày">
-            <input type="date" className={inputClass} value={filter.from ?? ""} onChange={(e) => set("from", e.target.value)} />
+            <DateInput value={filter.from ?? ""} onChange={(v) => set("from", v)} />
           </Field>
           <Field label="đến ngày">
-            <input type="date" className={inputClass} value={filter.to ?? ""} onChange={(e) => set("to", e.target.value)} />
+            <DateInput value={filter.to ?? ""} onChange={(v) => set("to", v)} />
           </Field>
           {select("jobId", "Vị trí", data.jobs.map((j) => [j.id, j.title]))}
           {select("source", "Nguồn", unique([...data.settings.sources, ...data.candidates.map((c) => c.source)]).map((s) => [s, s]))}

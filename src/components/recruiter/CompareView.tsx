@@ -7,6 +7,7 @@ import { formatDate, formatNumber } from "@/lib/recruiter/dates";
 import { DIMENSIONS, METRICS, type Dimension, type Metric, type MetricFormat } from "@/lib/recruiter/pivot";
 import type { ReportFilter } from "@/lib/recruiter/report";
 import type { Dataset } from "@/lib/recruiter/types";
+import { DateInput } from "./DateInput";
 import { formatMetric } from "./PivotView";
 import { Card, Field, inputClass } from "./ui";
 
@@ -57,10 +58,10 @@ export default function CompareView({ data, filter, viewRef }: { data: Dataset; 
         {mode === "custom" && (
           <>
             <Field label="Kỳ đối chiếu từ ngày">
-              <input type="date" className={inputClass} value={custom.from} onChange={(e) => setCustom((p) => ({ ...p, from: e.target.value }))} />
+              <DateInput value={custom.from} onChange={(v) => setCustom((p) => ({ ...p, from: v }))} />
             </Field>
             <Field label="Kỳ đối chiếu đến ngày">
-              <input type="date" className={inputClass} value={custom.to} onChange={(e) => setCustom((p) => ({ ...p, to: e.target.value }))} />
+              <DateInput value={custom.to} onChange={(v) => setCustom((p) => ({ ...p, to: v }))} />
             </Field>
           </>
         )}

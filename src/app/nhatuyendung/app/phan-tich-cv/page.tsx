@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type DragEvent } from "react";
 import { useAiConfig } from "@/components/recruiter/AiConfigContext";
+import { DateInput } from "@/components/recruiter/DateInput";
 import { GRADE_CLASS } from "@/components/recruiter/badges";
 import CvReview from "@/components/recruiter/CvReview";
 import { QUEUE_LABELS, useCvQueue, type QueueContextInfo, type QueueStatus } from "@/components/recruiter/cvQueue";
@@ -87,7 +88,7 @@ export default function CvAnalysisPage() {
             </select>
           </Field>
           <Field label="Ngày nhận CV">
-            <input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+            <DateInput value={date} onChange={setDate} />
           </Field>
         </div>
 
