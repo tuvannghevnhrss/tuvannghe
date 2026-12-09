@@ -20,6 +20,7 @@ export const jobSchema = z.object({
   department: text,
   headcount: z.number().int().min(0).default(1),
   deadline: text,
+  openedAt: text,
   description: text,
   requirements: text,
   status: z.enum(JOB_STATUSES).default("Đang tuyển"),

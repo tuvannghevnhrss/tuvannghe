@@ -4,6 +4,7 @@
  */
 import { isActiveStatus, MAIN_STATUSES, REACH, STAGE } from "./constants";
 import { daysBetween, parseDate, toIsoDate } from "./dates";
+import { inCurrentWave } from "./jobs";
 import type { Activity, Candidate, Dataset, Job, Status } from "./types";
 
 export type ReportFilter = {
@@ -34,6 +35,8 @@ export type PositionRow = {
   cv: number;
   active: number;
   hired: number;
+  /** Đã đủ chỉ tiêu (nhận việc ≥ cần tuyển). */
+  done: boolean;
   /** Số ngày còn lại tới hạn tuyển; âm = quá hạn. */
   daysLeft: number | null;
 };
@@ -203,18 +206,20 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
   }
   const reasons = [...reasonMap.values()].sort((a, b) => b.count - a.count);
 
-  /* ---- Theo vị trí (toàn thời gian) ---- */
+  /* ---- Theo vị trí (đợt tuyển hiện tại) ---- */
   const positions: PositionRow[] = data.jobs
     .filter((j) => !j.hidden && (!jobId || j.id === jobId))
     .map((job) => {
-      const list = candidates.filter((c) => c.jobId === job.id);
+      const list = candidates.filter((c) => c.jobId === job.id && inCurrentWave(c, job));
+      const hired = list.filter((c) => reachOf(c, historyOf(c)) >= STAGE.hired && c.status !== "Không nhận việc").length;
       const left = job.deadline ? daysBetween(today, job.deadline) : null;
       return {
         job,
         need: job.headcount || 0,
         cv: list.length,
         active: list.filter((c) => isActiveStatus(c.status)).length,
-        hired: list.filter((c) => reachOf(c, historyOf(c)) >= STAGE.hired && c.status !== "Không nhận việc").length,
+        hired,
+        done: (job.headcount || 0) > 0 && hired >= job.headcount,
         daysLeft: left == null ? null : Math.round(left),
       };
     })

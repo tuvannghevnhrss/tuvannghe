@@ -34,6 +34,7 @@ export const REPORT_CSS = `
 .rp-stack>span{flex-basis:0;min-width:2px}
 .rp-total td{font-weight:600;border-top:2px solid #c9ced8}
 .rp-good{color:#006300}
+.rp-action button{border:1px solid #c9ced8;background:#fff;border-radius:6px;padding:2px 8px;font-size:12px;cursor:pointer}
 .rp-sort{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:inherit}
 .rp-chart svg{max-width:100%;height:auto}
 .rp-legend{display:flex;flex-wrap:wrap;gap:16px;color:#666;font-size:12px;margin-bottom:8px}
@@ -44,7 +45,7 @@ export const REPORT_CSS = `
   main{padding-top:0!important;min-height:0!important}
   .rp-card,.rp-kpi,.rp tr{break-inside:avoid}
   .rp-chart .recharts-wrapper{width:100%!important;height:auto!important}
-  .rp-chart .recharts-tooltip-wrapper,.rp summary{display:none!important}
+  .rp-chart .recharts-tooltip-wrapper,.rp summary,.rp-action{display:none!important}
 }
 `;
 

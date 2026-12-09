@@ -9,10 +9,11 @@ export function defaultDataset(today: string): Dataset {
     jobs: [
       {
         id: "VT001",
-        title: "Nhân viên kinh doanh (mẫu)",
+        title: "Ví dụ: Nhân viên kinh doanh",
         department: "Kinh doanh",
         headcount: 3,
         deadline: addDays(today, 45),
+        openedAt: today,
         status: "Đang tuyển",
         description: "Tìm kiếm và chăm sóc khách hàng doanh nghiệp; tư vấn sản phẩm; đạt chỉ tiêu doanh số tháng.",
         requirements:

@@ -180,6 +180,14 @@ export function sampleData(today: string): Pick<Dataset, "jobs" | "candidates" |
   staged(4, []);
   staged(20, [["Đạt sàng lọc", 18], ["Đã liên hệ", 15]]);
 
+  // Mỗi vị trí mở đợt đủ muộn để số người nhận việc trong đợt hiện tại không vượt chỉ tiêu
+  jobs.forEach((job, i) => {
+    const own = candidates.filter((c) => c.jobId === job.id);
+    const hired = own.filter((c) => c.status === "Đã nhận việc").sort((a, b) => b.receivedDate.localeCompare(a.receivedDate));
+    const earliest = own.map((c) => c.receivedDate).sort()[0] ?? addDays(today, -MONTHS * 30);
+    jobs[i] = { ...job, openedAt: hired.length > job.headcount ? addDays(hired[job.headcount].receivedDate, 1) : earliest };
+  });
+
   return { jobs, candidates, activities };
 }
 
@@ -197,13 +205,27 @@ export function withoutSample(data: Dataset): Dataset {
   };
 }
 
+const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export function withSample(data: Dataset, today: string): Dataset {
   const base = withoutSample(data);
   const sample = sampleData(today);
+  // vị trí mẫu trùng tên với vị trí đã có thì không tạo thêm: hồ sơ mẫu gắn vào vị trí đang có
+  const reused = new Map<string, Job>();
+  for (const job of sample.jobs) {
+    const existing = base.jobs.find((j) => sameTitle(j.title, job.title));
+    if (existing) reused.set(job.id, existing);
+  }
   return {
     ...base,
-    jobs: [...base.jobs, ...sample.jobs],
-    candidates: [...base.candidates, ...sample.candidates],
+    jobs: [...base.jobs, ...sample.jobs.filter((j) => !reused.has(j.id))],
+    candidates: [
+      ...base.candidates,
+      ...sample.candidates.map((c) => {
+        const job = reused.get(c.jobId);
+        return job ? { ...c, jobId: job.id, jobTitle: job.title } : c;
+      }),
+    ],
     activities: [...base.activities, ...sample.activities],
   };
 }

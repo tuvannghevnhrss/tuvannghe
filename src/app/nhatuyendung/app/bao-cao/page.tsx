@@ -11,7 +11,8 @@ import { downloadFile } from "@/components/recruiter/useBackup";
 import { formatDate, formatDateTime, toIsoDate, toTimestamp } from "@/lib/recruiter/dates";
 import { computeReport, type ReportFilter } from "@/lib/recruiter/report";
 import { buildReportDocument, defaultRange, quickRange, REPORT_CSS, reportFileName, type QuickRange } from "@/lib/recruiter/reportExport";
-import { useRecruiterData } from "@/lib/recruiter/store/useRecruiter";
+import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
+import type { Job } from "@/lib/recruiter/types";
 
 const unique = (list: string[]) => [...new Set(list.filter(Boolean))];
 
@@ -29,6 +30,7 @@ const TABS = [
 
 export default function ReportsPage() {
   const { data } = useRecruiterData();
+  const store = useRecruiterStore();
   const toast = useToast();
   const [filter, setFilter] = useState<ReportFilter>(() => defaultRange(toIsoDate(new Date())));
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("summary");
@@ -57,11 +59,17 @@ export default function ReportsPage() {
     .filter(Boolean)
     .join(" · ");
 
+  async function closeJob(job: Job) {
+    if (!confirm(`Đóng vị trí "${job.title}"? Bạn vẫn xem được hồ sơ và báo cáo của vị trí này.`)) return;
+    await store.upsert("jobs", { id: job.id, status: "Đã đóng" });
+    toast("Đã đóng vị trí");
+  }
+
   /** Chụp đúng nội dung đang hiển thị thành một file HTML độc lập. */
   function exportHtml() {
     if (!view.current) return;
     const copy = view.current.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll(".recharts-tooltip-wrapper, script, style").forEach((node) => node.remove());
+    copy.querySelectorAll(".recharts-tooltip-wrapper, .rp-action, script, style").forEach((node) => node.remove());
     downloadFile(
       buildReportDocument(`Báo cáo tuyển dụng ${formatDate(today)}`, copy.outerHTML),
       reportFileName(today),
@@ -119,7 +127,7 @@ export default function ReportsPage() {
       {/* view trỏ tới tab đang mở, dùng khi xuất HTML */}
       {report && (
         <div ref={view} className="rp">
-          <ReportView report={report} title={title} subtitle={subtitle} trend={<TrendCard report={report} />} />
+          <ReportView report={report} title={title} subtitle={subtitle} trend={<TrendCard report={report} />} onCloseJob={closeJob} />
         </div>
       )}
       {tab === "pivot" && <PivotView data={data} filter={filter} viewRef={view} />}

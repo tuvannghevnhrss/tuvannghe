@@ -27,6 +27,8 @@ export type Job = Entity & {
   department: string;
   headcount: number;
   deadline: string;
+  /** Ngày mở đợt tuyển hiện tại (YYYY-MM-DD). Báo cáo tiến độ chỉ tính CV nhận từ ngày này. */
+  openedAt: string;
   description: string;
   requirements: string;
   status: JobStatus;

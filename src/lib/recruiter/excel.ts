@@ -20,7 +20,7 @@ export const SHEET_COLUMNS = {
   JD: [
     ["MaVT", "id"], ["TenViTri", "title"], ["PhongBan", "department"], ["SoLuong", "headcount", "int"],
     ["HanTuyen", "deadline", "date"], ["MoTa", "description"], ["YeuCau", "requirements"],
-    ["TrangThai", "status"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
+    ["TrangThai", "status"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"], ["NgayMo", "openedAt", "date"],
   ],
   UngVien: [
     ["MaUV", "id"], ["HoTen", "fullName"], ["SDT", "phone", "phone"], ["Email", "email"], ["MaVT", "jobId"],

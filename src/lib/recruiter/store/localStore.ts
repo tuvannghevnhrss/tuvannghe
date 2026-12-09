@@ -3,6 +3,7 @@ import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from "
 import { applyStatus, changedFieldLabels, compareActivities } from "../candidates";
 import { toIsoDate, toTimestamp } from "../dates";
 import { defaultDataset } from "../defaults";
+import { fillOpenedAt, withOpenedAt } from "../jobs";
 import { mergeDatasets } from "../merge";
 import { activitySchema, candidateSchema, datasetSchema, jobSchema, settingsSchema, templateSchema } from "../schema";
 import type { Activity, Candidate, Dataset, Job, Settings } from "../types";
@@ -35,13 +36,22 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
   if (!userId) throw new Error("Thiếu user id");
   const name = databaseName(userId);
 
-  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 1, {
-    upgrade(database) {
-      database.createObjectStore("jobs", { keyPath: "id" });
-      database.createObjectStore("candidates", { keyPath: "id" });
-      database.createObjectStore("templates", { keyPath: "id" });
-      database.createObjectStore("activities", { keyPath: "id" }).createIndex("byCandidate", "candidateId");
-      database.createObjectStore("kv");
+  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 2, {
+    async upgrade(database, oldVersion, _newVersion, transaction) {
+      if (oldVersion < 1) {
+        database.createObjectStore("jobs", { keyPath: "id" });
+        database.createObjectStore("candidates", { keyPath: "id" });
+        database.createObjectStore("templates", { keyPath: "id" });
+        database.createObjectStore("activities", { keyPath: "id" }).createIndex("byCandidate", "candidateId");
+        database.createObjectStore("kv");
+      }
+      // v2: vị trí có ngày mở đợt tuyển; dữ liệu cũ được bù để hồ sơ cũ vẫn thuộc đợt hiện tại
+      if (oldVersion >= 1 && oldVersion < 2) {
+        const jobs = await transaction.objectStore("jobs").getAll();
+        const candidates = await transaction.objectStore("candidates").getAll();
+        const filled = withOpenedAt(jobs, candidates, toIsoDate(now()));
+        await Promise.all(filled.filter((job, i) => job !== jobs[i]).map((job) => transaction.objectStore("jobs").put(job)));
+      }
     },
   });
 
@@ -206,12 +216,14 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
   async function saveRecord<K extends "jobs" | "templates">(tx: WriteTx, collection: K, draft: Draft<K>): Promise<Collections[K]> {
     const store = tx.objectStore(collection);
     const existing = draft.id ? await store.get(draft.id) : undefined;
-    const record = SCHEMAS[collection].parse({
+    let record = SCHEMAS[collection].parse({
       ...existing,
       ...draft,
       id: draft.id || newId(),
       updatedAt: timestamp(),
     }) as Collections[K];
+    // vị trí mới: đợt tuyển bắt đầu từ hôm nay nếu chưa chọn ngày
+    if (collection === "jobs" && !(record as Job).openedAt) record = { ...record, openedAt: today() };
     await store.put(record);
 
     // Đổi tên vị trí → cập nhật tên trên hồ sơ ứng viên
@@ -319,7 +331,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
             ? { ...incoming, settings: { ...incoming.settings, currentUserName: current.settings.currentUserName } }
             : mergeDatasets(incoming, current, { preferLocalSettings: meta.settingsDirty });
         await Promise.all(ALL_STORES.filter((s) => s !== "kv").map((s) => tx.objectStore(s).clear()));
-        await putDataset(tx, next);
+        await putDataset(tx, fillOpenedAt(next, today()));
         await touch(tx, { settingsDirty: false });
       });
     },

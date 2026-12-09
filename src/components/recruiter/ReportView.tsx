@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { FUNNEL_LABELS } from "@/lib/recruiter/constants";
 import { formatDate, formatNumber, formatPercent } from "@/lib/recruiter/dates";
 import type { Report } from "@/lib/recruiter/report";
+import type { Job } from "@/lib/recruiter/types";
 import { Th } from "./reportCells";
 
 const offerRate = (accepted: number, declined: number) => formatPercent(accepted, accepted + declined);
@@ -122,10 +123,10 @@ export function SourceCard({ report: r }: { report: Report }) {
   );
 }
 
-function PositionCard({ report: r }: { report: Report }) {
+function PositionCard({ report: r, onCloseJob }: { report: Report; onCloseJob?: (job: Job) => void }) {
   return (
     <section className="rp-card">
-      <h2>Tiến độ theo vị trí (toàn thời gian)</h2>
+      <h2>Tiến độ theo vị trí (đợt tuyển hiện tại)</h2>
       <div className="rp-scroll">
         <table>
           <thead>
@@ -139,15 +140,24 @@ function PositionCard({ report: r }: { report: Report }) {
               const done = p.need ? Math.min(100, (p.hired / p.need) * 100) : 0;
               return (
                 <tr key={p.job.id}>
-                  <td><b>{p.job.title}</b><div className="rp-muted">{p.job.department}</div></td>
-                  <td>{p.job.status}</td>
+                  <td><b>{p.job.title}</b>
+                    <div className="rp-muted">{[p.job.department, p.job.openedAt && `đợt từ ${formatDate(p.job.openedAt)}`].filter(Boolean).join(" · ")}</div></td>
+                  <td>
+                    {p.job.status}
+                    {p.done && <div className="rp-good">Đã đủ chỉ tiêu</div>}
+                    {p.done && p.job.status === "Đang tuyển" && onCloseJob && (
+                      <div className="rp-action">
+                        <button type="button" onClick={() => onCloseJob(p.job)}>Đóng vị trí?</button>
+                      </div>
+                    )}
+                  </td>
                   <td className="rp-num">{p.need}</td>
                   <td className="rp-num"><b>{p.hired}</b></td>
                   <td>
                     <div className="rp-track rp-meter">
                       <span className={`rp-fill${done >= 100 ? " rp-fill-done" : ""}`} style={{ width: `${done}%` }} />
                     </div>
-                    <span className="rp-muted">{Math.round(done)}%</span>
+                    <span className="rp-muted">{p.hired}/{p.need}{p.done ? " (đủ)" : ""}</span>
                   </td>
                   <td className="rp-num">{p.active}</td>
                   <td className="rp-num">{p.cv}</td>
@@ -220,12 +230,15 @@ export default function ReportView({
   title,
   subtitle,
   trend,
+  onCloseJob,
 }: {
   report: Report;
   title: string;
   subtitle: string;
   /** Biểu đồ truyền từ ngoài vào để chỉ trang Báo cáo mới tải thư viện biểu đồ. */
   trend: ReactNode;
+  /** Có thì bảng tiến độ hiện nút "Đóng vị trí?" cho vị trí đã đủ chỉ tiêu. */
+  onCloseJob?: (job: Job) => void;
 }) {
   return (
     <>
@@ -240,7 +253,7 @@ export default function ReportView({
       </div>
       <SourceCard report={report} />
       {trend}
-      <PositionCard report={report} />
+      <PositionCard report={report} onCloseJob={onCloseJob} />
       <div className="rp-two">
         <ReasonCard report={report} />
         <StaffCard report={report} />

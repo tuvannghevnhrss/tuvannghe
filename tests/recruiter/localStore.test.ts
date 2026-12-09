@@ -40,7 +40,7 @@ describe("localStore", () => {
     const saved = await store.upsert("candidates", {
       fullName: "An", jobId: "VT001", status: "Loại", reason: "Thiếu kinh nghiệm", aiScore: 40, cvFileName: "an.pdf",
     });
-    expect(saved).toMatchObject({ status: "Loại", reason: "Thiếu kinh nghiệm", jobTitle: "Nhân viên kinh doanh (mẫu)" });
+    expect(saved).toMatchObject({ status: "Loại", reason: "Thiếu kinh nghiệm", jobTitle: "Ví dụ: Nhân viên kinh doanh" });
     const log = await store.listActivities(saved.id);
     expect(log.map((a) => [a.type, a.fromStatus, a.toStatus])).toEqual([
       ["created", "", "Mới"],

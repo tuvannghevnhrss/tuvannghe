@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import JobsPage from "../../src/app/nhatuyendung/app/vi-tri/page";
 import ReportsPage from "../../src/app/nhatuyendung/app/bao-cao/page";
 import HomePage from "../../src/app/nhatuyendung/app/page";
 import MessagesPage from "../../src/app/nhatuyendung/app/tin-nhan/page";
@@ -347,6 +348,44 @@ describe("giao diện nhà tuyển dụng", () => {
       expect(screen.getByRole("alert").textContent).toContain("Không tìm thấy model");
       store.close();
     });
+  });
+
+  it("mở đợt tuyển mới: tiến độ đặt lại; đủ chỉ tiêu thì gợi ý đóng vị trí, không tự đóng", async () => {
+    const store = await inspect();
+    const { id } = await store.upsert("jobs", { title: "Kế toán", headcount: 1, openedAt: "2026-01-01" });
+    await store.upsert("candidates", { fullName: "Người cũ", jobId: id, status: "Đã nhận việc", receivedDate: "2026-02-01" });
+
+    // báo cáo: đã đủ chỉ tiêu → hiện gợi ý
+    const first = mount(<ReportsPage />);
+    await screen.findByRole("button", { name: "Đóng vị trí?" });
+    expect(screen.getByText("Đã đủ chỉ tiêu")).toBeTruthy();
+    expect(screen.getByText("1/1 (đủ)")).toBeTruthy();
+    expect((await store.get("jobs", id))?.status).toBe("Đang tuyển");
+    first.unmount();
+
+    // mở đợt mới với 3 chỉ tiêu
+    mount(<JobsPage />);
+    const row = (await screen.findByText("Kế toán")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Mở đợt tuyển mới" }));
+    const dialog = within(screen.getByRole("dialog"));
+    type("Số lượng cần tuyển của đợt mới", "3", dialog);
+    click("Mở đợt mới", dialog);
+    await waitFor(async () => expect(await store.get("jobs", id)).toMatchObject({ headcount: 3, openedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), status: "Đang tuyển" }));
+    cleanup();
+
+    mount(<ReportsPage />);
+    const accountingRow = () => screen.getByText("Kế toán", { selector: "b" }).closest("tr")!;
+    await screen.findByText("Kế toán", { selector: "b" });
+    expect(within(accountingRow()).getByText("0/3")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Đóng vị trí?" })).toBeNull();
+    cleanup();
+
+    // nhận đủ 3 người trong đợt mới → gợi ý đóng; bấm đóng thì vị trí chuyển sang "Đã đóng"
+    for (const name of ["A", "B", "C"]) await store.upsert("candidates", { fullName: name, jobId: id, status: "Đã nhận việc" });
+    mount(<ReportsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Đóng vị trí?" }));
+    await waitFor(async () => expect((await store.get("jobs", id))?.status).toBe("Đã đóng"));
+    store.close();
   });
 
   it("Kanban: chuyển vào cột kết thúc thì hỏi lý do, hủy thì giữ nguyên", async () => {
