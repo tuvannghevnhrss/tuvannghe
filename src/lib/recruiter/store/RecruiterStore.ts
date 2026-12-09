@@ -2,6 +2,7 @@
  * Cửa duy nhất để UI truy cập dữ liệu. Giai đoạn 1: localStore (IndexedDB);
  * giai đoạn 2: cloudStore (Supabase) cài đặt cùng interface này.
  */
+import type { QueueItem } from "../queue";
 import type { Activity, Candidate, Dataset, Job, MessageTemplate, Settings } from "../types";
 
 export type Collections = {
@@ -30,7 +31,20 @@ export type StoreMeta = {
   pristine: boolean;
 };
 
+/**
+ * Vùng nháp cục bộ của hàng chờ phân tích CV. Cố ý tách khỏi dữ liệu tuyển dụng: không thông báo thay đổi,
+ * không nằm trong exportAll/importAll và không vào file sao lưu (chứa nội dung CV chưa duyệt).
+ */
+export interface QueueStorage {
+  list(): Promise<unknown[]>;
+  put(items: QueueItem[]): Promise<void>;
+  remove(ids: string[]): Promise<void>;
+  clear(): Promise<void>;
+}
+
 export interface RecruiterStore {
+  readonly queue: QueueStorage;
+
   list<K extends CollectionName>(name: K, options?: { includeHidden?: boolean }): Promise<Collections[K][]>;
   get<K extends CollectionName>(name: K, id: string): Promise<Collections[K] | undefined>;
   /** Với candidates: tự ghi nhật ký tạo hồ sơ, sửa thông tin và đổi trạng thái. */

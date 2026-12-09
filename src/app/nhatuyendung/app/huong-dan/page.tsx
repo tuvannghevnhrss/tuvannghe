@@ -58,7 +58,7 @@ export default function GuidePage() {
           <li>Không dùng tuổi, giới tính, quê quán, hôn nhân, ngoại hình, tôn giáo làm tiêu chí tuyển chọn.</li>
           <li>File sao lưu chứa dữ liệu cá nhân: chỉ chia sẻ trong nhóm tuyển dụng, và xử lý theo quy định lưu trữ của công ty.</li>
           <li>“Ẩn hồ sơ” chỉ bỏ hồ sơ khỏi danh sách và báo cáo; thông tin vẫn còn trong trình duyệt và file sao lưu.</li>
-          <li>Dùng máy chung: xóa API key trong Cài đặt sau khi dùng.</li>
+          <li>Hàng chờ Phân tích CV lưu nội dung chữ của CV trong trình duyệt này (không lưu file gốc, không có trong file sao lưu). Dùng máy chung: bấm “Xóa hàng chờ” và xóa API key trong Cài đặt sau khi dùng.</li>
         </ul>
       </Section>
     </article>

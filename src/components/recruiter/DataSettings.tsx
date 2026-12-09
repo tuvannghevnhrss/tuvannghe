@@ -6,6 +6,7 @@ import type { ImportMode } from "@/lib/recruiter/store/RecruiterStore";
 import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Dataset } from "@/lib/recruiter/types";
 import { useFileLink } from "./FileLinkContext";
+import { useCvQueue } from "./cvQueue";
 import FileLinkSettings from "./FileLinkSettings";
 import StorageStatus from "./StorageStatus";
 import { Button, Card, useToast } from "./ui";
@@ -19,6 +20,7 @@ export default function DataSettings() {
   const toast = useToast();
   const { backup, busy } = useBackup();
   const fileLink = useFileLink();
+  const queue = useCvQueue();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
@@ -48,11 +50,14 @@ export default function DataSettings() {
     const note = linked ? `
 
 Liên kết với file ${fileLink.fileName} sẽ được gỡ, để dữ liệu cũ trong đó không bị gộp trở lại.` : "";
-    if (mode === "replace" && !confirm(`Thay thế toàn bộ dữ liệu trên máy này bằng dữ liệu trong file? Thao tác này không hoàn tác được.${note}`)) return;
+    const queueNote = queue.items.length ? `\n\nHàng chờ phân tích CV (${queue.items.length} CV) cũng sẽ bị xóa.` : "";
+    if (mode === "replace" && !confirm(`Thay thế toàn bộ dữ liệu trên máy này bằng dữ liệu trong file? Thao tác này không hoàn tác được.${note}${queueNote}`)) return;
     setWorking(true);
     try {
       if (mode === "replace" && linked) await fileLink.unlink();
       await store.importAll(preview.data, mode);
+      // hàng chờ thuộc về dữ liệu cũ: thay thế dữ liệu thì bỏ luôn
+      if (mode === "replace") await queue.clearAll();
       setPreview(null);
       toast(mode === "merge" ? "Đã gộp dữ liệu từ file" : "Đã thay thế bằng dữ liệu trong file");
     } catch {

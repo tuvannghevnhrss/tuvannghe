@@ -17,6 +17,7 @@ import RecruiterShell from "../../src/components/recruiter/RecruiterShell";
 import { aiConfigKey } from "../../src/lib/recruiter/ai/config";
 import { parseAiResult } from "../../src/lib/recruiter/ai/parseResult";
 import { createLocalStore } from "../../src/lib/recruiter/store/localStore";
+import { queueItem } from "./fixtures";
 
 const push = vi.fn();
 let search = "";
@@ -458,6 +459,177 @@ describe("giao diện nhà tuyển dụng", () => {
       mount(<CandidatesPage />);
       expect(await screen.findByLabelText("Tìm (tên, SĐT, email)")).toBeTruthy();
       expect(screen.queryByText(/Đang xem việc cần làm/)).toBeNull();
+      store.close();
+    });
+  });
+
+  describe("hàng chờ CV lưu trong trình duyệt", () => {
+    const DAY = 86_400_000;
+    const heading = (n: number) => screen.findByText(`Hàng chờ (${n})`);
+    const queued = (fileName: string) => screen.getByRole("button", { name: new RegExp(fileName.replace(/\./g, "\\.")) });
+
+    it("tải lại trang: CV đã dán và nội dung đang sửa vẫn còn", async () => {
+      const store = await inspect();
+      mount(<CvAnalysisPage />);
+      await chooseJob();
+      click("+ Dán nội dung CV thủ công");
+      type("Nội dung CV", CV);
+      await waitFor(async () => expect(((await store.queue.list()) as { text: string }[])[0]?.text).toBe(CV));
+      cleanup();
+
+      mount(<CvAnalysisPage />);
+      await heading(1);
+      expect((await screen.findByLabelText("Nội dung CV") as HTMLTextAreaElement).value).toBe(CV);
+      expect(screen.getByText("chờ AI")).toBeTruthy();
+      expect(screen.queryByText(/Tải lại trang sẽ mất/)).toBeNull();
+      expect(screen.getByText(/lưu trong trình duyệt này/)).toBeTruthy();
+      store.close();
+    });
+
+    it("kết quả AI đã đọc và biểu mẫu đang duyệt vẫn còn sau khi tải lại", async () => {
+      const store = await inspect();
+      mount(<CvAnalysisPage />);
+      await chooseJob();
+      click("+ Dán nội dung CV thủ công");
+      type("Nội dung CV", CV);
+      type("2) Dán kết quả AI", AI_ANSWER);
+      click("Đọc kết quả");
+      type("Nhận xét của HR", "Hẹn gọi lại thứ 5");
+      await waitFor(async () => expect(((await store.queue.list()) as { form?: { hrNote: string } }[])[0]?.form?.hrNote).toBe("Hẹn gọi lại thứ 5"));
+      cleanup();
+
+      mount(<CvAnalysisPage />);
+      await heading(1);
+      expect(((await screen.findByLabelText("Họ tên *")) as HTMLInputElement).value).toBe("Nguyễn Văn An");
+      expect((screen.getByLabelText("Nhận xét của HR") as HTMLTextAreaElement).value).toBe("Hẹn gọi lại thứ 5");
+      expect(screen.getByText("A · 82")).toBeTruthy();
+      store.close();
+    });
+
+    it("'đang phân tích' quay về 'chờ AI'; 'đang đọc' thành lỗi; không mất mục nào", async () => {
+      const store = await inspect();
+      await store.queue.put([
+        queueItem({ fileName: "dang-phan-tich.pdf", status: "analyzing", createdAt: Date.now() - 3000 }),
+        queueItem({ fileName: "dang-doc.pdf", status: "reading", text: "", createdAt: Date.now() - 2000 }),
+      ]);
+      mount(<CvAnalysisPage />);
+      await heading(2);
+      const analyzing = queued("dang-phan-tich.pdf");
+      expect(within(analyzing).getByText("chờ AI")).toBeTruthy();
+      const reading = queued("dang-doc.pdf");
+      expect(within(reading).getByText("lỗi")).toBeTruthy();
+      fireEvent.click(reading);
+      expect((await screen.findByRole("alert")).textContent).toContain("Chưa đọc xong file");
+      await waitFor(async () => {
+        const saved = (await store.queue.list()) as { fileName: string; status: string }[];
+        expect(saved.find((i) => i.fileName === "dang-phan-tich.pdf")?.status).toBe("waiting");
+      });
+      store.close();
+    });
+
+    it("CV đã lưu: giữ 24 giờ rồi tự bỏ khỏi hàng chờ và khỏi trình duyệt", async () => {
+      const store = await inspect();
+      await store.queue.put([
+        queueItem({ fileName: "luu-hom-nay.pdf", status: "saved", savedAt: Date.now() - 2 * 3_600_000 }),
+        queueItem({ fileName: "luu-hom-qua.pdf", status: "saved", savedAt: Date.now() - 25 * 3_600_000 }),
+      ]);
+      mount(<CvAnalysisPage />);
+      await heading(1);
+      expect(queued("luu-hom-nay.pdf")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /luu-hom-qua/ })).toBeNull();
+      await waitFor(async () => expect(((await store.queue.list()) as { fileName: string }[]).map((i) => i.fileName)).toEqual(["luu-hom-nay.pdf"]));
+      store.close();
+    });
+
+    it("CV chưa lưu quá 7 ngày: hỏi xóa; 'Giữ lại' ẩn câu hỏi, 'Xóa các CV này' chỉ xóa mục quá hạn", async () => {
+      const store = await inspect();
+      await store.queue.put([
+        queueItem({ fileName: "cu-8-ngay.pdf", createdAt: Date.now() - 8 * DAY }),
+        queueItem({ fileName: "moi-hom-qua.pdf", createdAt: Date.now() - DAY }),
+      ]);
+      mount(<CvAnalysisPage />);
+      expect((await screen.findByRole("alert")).textContent).toContain("1 CV chưa lưu nằm trong hàng chờ quá 7 ngày");
+      click("Giữ lại");
+      expect(screen.queryByText(/quá 7 ngày/)).toBeNull();
+      expect(queued("cu-8-ngay.pdf")).toBeTruthy();
+      cleanup();
+
+      mount(<CvAnalysisPage />);
+      await screen.findByText(/quá 7 ngày/);
+      click("Xóa các CV này");
+      await waitFor(() => expect(screen.queryByRole("button", { name: /cu-8-ngay/ })).toBeNull());
+      expect(queued("moi-hom-qua.pdf")).toBeTruthy();
+      await waitFor(async () => expect(((await store.queue.list()) as { fileName: string }[]).map((i) => i.fileName)).toEqual(["moi-hom-qua.pdf"]));
+      store.close();
+    });
+
+    it("'Xóa hàng chờ': hỏi xác nhận, hủy thì giữ, đồng ý thì xóa cả trong trình duyệt", async () => {
+      const store = await inspect();
+      await store.queue.put([queueItem({ fileName: "a.pdf" }), queueItem({ fileName: "b.pdf", status: "saved", savedAt: Date.now() })]);
+      mount(<CvAnalysisPage />);
+      await heading(2);
+      const ask = vi.fn(() => false);
+      vi.stubGlobal("confirm", ask);
+      click("Xóa hàng chờ");
+      expect(ask).toHaveBeenCalledWith(expect.stringContaining("1 CV chưa lưu sẽ mất"));
+      expect(queued("a.pdf")).toBeTruthy();
+
+      vi.stubGlobal("confirm", () => true);
+      click("Xóa hàng chờ");
+      await screen.findByText("Chưa có CV nào.");
+      await waitFor(async () => expect(await store.queue.list()).toEqual([]));
+      store.close();
+    });
+
+    it("mỗi tài khoản một hàng chờ riêng", async () => {
+      const mine = await inspect();
+      await mine.queue.put([queueItem({ fileName: "cua-toi.pdf" })]);
+      mine.close();
+      userId = crypto.randomUUID();
+      await signedUp(userId);
+      mount(<CvAnalysisPage />);
+      await heading(0);
+      expect(screen.queryByRole("button", { name: /cua-toi/ })).toBeNull();
+    });
+
+    it("chỉ cảnh báo khi rời trang lúc còn lời gọi đang chạy", async () => {
+      localStorage.setItem(aiConfigKey(userId), JSON.stringify({ mode: "api", provider: "openai", keys: { openai: "sk-test-12345678" } }));
+      vi.stubGlobal("fetch", () => new Promise(() => {})); // AI chưa trả lời
+      const leave = () => {
+        const event = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      mount(<CvAnalysisPage />);
+      await chooseJob();
+      click("+ Dán nội dung CV thủ công");
+      type("Nội dung CV", CV);
+      expect(leave()).toBe(false); // đang chờ AI chưa chạy: kết quả đã được lưu, không có gì mất
+      click("Phân tích CV này");
+      await screen.findByText("Đang phân tích…");
+      expect(leave()).toBe(true);
+    });
+
+    it("'Thay thế' dữ liệu xóa luôn hàng chờ; 'Gộp' thì giữ", async () => {
+      const store = await inspect();
+      await store.queue.put([queueItem({ fileName: "cho.pdf" })]);
+      mount(<SettingsPage />);
+      const demo = new Uint8Array(readFileSync("tests/recruiter/data/DuLieu_DEMO.xlsx"));
+      const choose = async () => {
+        fireEvent.change(await screen.findByLabelText("Khôi phục / nhập từ Excel"), { target: { files: [new File([demo], "demo.xlsx")] } });
+        await screen.findByText("demo.xlsx", {}, { timeout: 5000 });
+      };
+      await choose();
+      click("Gộp");
+      await waitFor(async () => expect(await store.list("candidates")).toHaveLength(70));
+      expect(await store.queue.list()).toHaveLength(1);
+
+      const ask = vi.fn(() => true);
+      vi.stubGlobal("confirm", ask);
+      await choose();
+      click("Thay thế");
+      await waitFor(async () => expect(await store.queue.list()).toEqual([]));
+      expect(ask).toHaveBeenCalledWith(expect.stringContaining("Hàng chờ phân tích CV (1 CV) cũng sẽ bị xóa"));
       store.close();
     });
   });

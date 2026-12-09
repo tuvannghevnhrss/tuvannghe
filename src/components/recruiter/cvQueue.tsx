@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Hàng chờ CV. Chỉ nằm trong bộ nhớ (không ghi ra đâu), đặt ở khung ứng dụng
- * để chuyển sang trang khác rồi quay lại không bị mất.
+ * Hàng chờ CV. Đặt ở khung ứng dụng để chuyển trang không mất, và được lưu trong IndexedDB của trình duyệt
+ * (theo từng tài khoản) để tải lại trang cũng không mất. Chỉ lưu nội dung chữ đã đọc, không lưu file gốc.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { analyzeCv, ApiClientError, extractCv, STOP_BATCH_CODES } from "@/lib/recruiter/ai/client";
@@ -11,10 +11,12 @@ import { parseAiResult } from "@/lib/recruiter/ai/parseResult";
 import { CV_UPLOAD_MAX_BYTES } from "@/lib/recruiter/ai/providers";
 import { resultToForm, type ReviewForm } from "@/lib/recruiter/analysis";
 import { findContacts, maskPII } from "@/lib/recruiter/pii";
+import { isQueueBusy, restoreQueue, staleItems, type QueueContextInfo, type QueueItem, type QueueStatus } from "@/lib/recruiter/queue";
 import type { AiResult } from "@/lib/recruiter/schema";
+import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Job } from "@/lib/recruiter/types";
 
-export type QueueStatus = "reading" | "waiting" | "analyzing" | "done" | "error" | "saved";
+export type { QueueContextInfo, QueueItem, QueueStatus };
 
 export const QUEUE_LABELS: Record<QueueStatus, string> = {
   reading: "đang đọc",
@@ -25,25 +27,10 @@ export const QUEUE_LABELS: Record<QueueStatus, string> = {
   saved: "đã lưu",
 };
 
-export type QueueContextInfo = { jobId: string; source: string; owner: string; receivedDate: string };
-
-export type QueueItem = QueueContextInfo & {
-  id: string;
-  fileName: string;
-  text: string;
-  contact: { email: string; phone: string };
-  status: QueueStatus;
-  error: string;
-  /** Mã lỗi của lần phân tích gần nhất (vd MODEL_NOT_FOUND). */
-  errorCode: string;
-  paste: string;
-  result: AiResult | null;
-  form: ReviewForm | null;
-  savedId: string;
-};
-
 const MIN_TEXT_CHARS = 80;
 const CONCURRENCY = 2;
+/** Gom nhiều thay đổi liên tiếp (vd đang gõ) thành một lần ghi. */
+const SAVE_DELAY_MS = 250;
 
 export const textForAi = (item: QueueItem, config: AiConfig) => (config.maskPII ? maskPII(item.text) : item.text);
 
@@ -59,21 +46,65 @@ async function runPool<T>(items: T[], worker: (item: T) => Promise<void>) {
 }
 
 function useQueueState() {
+  const store = useRecruiterStore();
   const [items, setItems] = useState<QueueItem[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
   // bản mới nhất cho các tác vụ bất đồng bộ
   const ref = useRef<QueueItem[]>([]);
   const batchRunning = useRef(false);
+  // mục cần ghi / cần xóa khỏi kho, chờ lần ghi kế tiếp
+  const dirty = useRef(new Set<string>());
+  const gone = useRef(new Set<string>());
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const actions = useMemo(() => {
+    const flush = async () => {
+      clearTimeout(timer.current);
+      const put = [...dirty.current].map((id) => ref.current.find((i) => i.id === id)).filter((i): i is QueueItem => !!i);
+      const remove = [...gone.current];
+      dirty.current.clear();
+      gone.current.clear();
+      try {
+        if (put.length) await store.queue.put(put);
+        if (remove.length) await store.queue.remove(remove);
+      } catch {
+        // không ghi được (hết dung lượng, chế độ ẩn danh…): hàng chờ vẫn dùng được trong phiên này
+      }
+    };
+    const schedule = () => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
+    };
+    const markDirty = (ids: string[]) => {
+      ids.forEach((id) => {
+        gone.current.delete(id);
+        dirty.current.add(id);
+      });
+      schedule();
+    };
+    const markGone = (ids: string[]) => {
+      ids.forEach((id) => {
+        dirty.current.delete(id);
+        gone.current.add(id);
+      });
+      schedule();
+    };
+
     const commit = (next: QueueItem[]) => {
       ref.current = next;
       setItems(next);
     };
     const find = (id: string) => ref.current.find((i) => i.id === id);
-    const patch = (id: string, change: Partial<QueueItem>) =>
+    const patch = (id: string, change: Partial<QueueItem>) => {
       commit(ref.current.map((i) => (i.id === id ? { ...i, ...change } : i)));
+      markDirty([id]);
+    };
+    const drop = (ids: string[]) => {
+      commit(ref.current.filter((i) => !ids.includes(i.id)));
+      markGone(ids);
+      setSelectedId((current) => (ids.includes(current) ? (ref.current[0]?.id ?? "") : current));
+    };
 
     const create = (info: QueueContextInfo, fileName: string, status: QueueStatus): QueueItem => ({
       ...info,
@@ -88,7 +119,13 @@ function useQueueState() {
       result: null,
       form: null,
       savedId: "",
+      createdAt: Date.now(),
+      savedAt: 0,
     });
+    const append = (added: QueueItem[]) => {
+      commit([...ref.current, ...added]);
+      markDirty(added.map((i) => i.id));
+    };
 
     const read = async (id: string, file: File) => {
       try {
@@ -125,25 +162,50 @@ function useQueueState() {
     };
 
     return {
+      flush,
       select: setSelectedId,
+
+      /** Nạp hàng chờ đã lưu; gộp với các mục vừa thêm trong lúc chờ nạp. */
+      restore(records: unknown[]) {
+        const { items: restored, changed, expired } = restoreQueue(records, Date.now());
+        const have = new Set(ref.current.map((i) => i.id));
+        const merged = [...restored.filter((i) => !have.has(i.id)), ...ref.current];
+        commit(merged);
+        setSelectedId((current) => current || merged[0]?.id || "");
+        if (changed.length) markDirty(changed);
+        if (expired.length) markGone(expired);
+      },
 
       async addFiles(files: File[], info: QueueContextInfo) {
         const added = files.map((file) => ({ file, item: create(info, file.name, "reading") }));
         if (!added.length) return;
-        commit([...ref.current, ...added.map((a) => a.item)]);
+        append(added.map((a) => a.item));
         setSelectedId(added[0].item.id);
         await runPool(added, ({ file, item }) => read(item.id, file));
       },
 
       addPasted(info: QueueContextInfo) {
         const item = create(info, `CV dán thủ công ${ref.current.length + 1}`, "waiting");
-        commit([...ref.current, item]);
+        append([item]);
         setSelectedId(item.id);
       },
 
-      remove(id: string) {
-        commit(ref.current.filter((i) => i.id !== id));
-        setSelectedId((current) => (current === id ? (ref.current[0]?.id ?? "") : current));
+      remove: (id: string) => drop([id]),
+      /** Xóa các CV chưa lưu nằm trong hàng chờ quá 7 ngày. */
+      removeStale: () => drop(staleItems(ref.current, Date.now()).map((i) => i.id)),
+
+      /** Xóa toàn bộ hàng chờ, cả trong bộ nhớ lẫn trong trình duyệt. */
+      async clearAll() {
+        clearTimeout(timer.current);
+        dirty.current.clear();
+        gone.current.clear();
+        commit([]);
+        setSelectedId("");
+        try {
+          await store.queue.clear();
+        } catch {
+          // không xóa được thì lần mở sau sẽ thấy lại
+        }
       },
 
       setText(id: string, text: string) {
@@ -193,23 +255,48 @@ function useQueueState() {
       /** Sau khi lưu: đánh dấu và chuyển sang CV kế tiếp chưa lưu. */
       markSaved(id: string, savedId: string) {
         const index = ref.current.findIndex((i) => i.id === id);
-        patch(id, { status: "saved", savedId });
+        patch(id, { status: "saved", savedId, savedAt: Date.now() });
         const rest = [...ref.current.slice(index + 1), ...ref.current.slice(0, index)];
         const next = rest.find((i) => i.status !== "saved");
         if (next) setSelectedId(next.id);
         return !!next;
       },
     };
-  }, []);
+  }, [store]);
 
-  // cảnh báo trước khi đóng tab nếu còn kết quả chưa lưu
-  const unsaved = items.some((i) => i.status === "done");
+  // nạp hàng chờ đã lưu lần trước
   useEffect(() => {
-    if (!unsaved) return;
+    let alive = true;
+    store.queue
+      .list()
+      .then((records) => alive && actions.restore(records))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [store, actions]);
+
+  // ghi ngay khi rời trang hoặc chuyển tab, không chờ hết thời gian gom
+  useEffect(() => {
+    const save = () => void actions.flush();
+    const onHide = () => document.visibilityState === "hidden" && save();
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", save);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", save);
+      save();
+    };
+  }, [actions]);
+
+  // kết quả đã được lưu cục bộ nên chỉ cảnh báo khi còn lời gọi đang chạy
+  const busy = isQueueBusy(items);
+  useEffect(() => {
+    if (!busy) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+  }, [busy]);
 
   return { items, selected: items.find((i) => i.id === selectedId), batch, ...actions };
 }

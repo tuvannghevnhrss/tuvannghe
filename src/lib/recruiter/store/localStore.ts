@@ -4,6 +4,7 @@ import { applyStatus, changedFieldLabels, compareActivities } from "../candidate
 import { toIsoDate, toTimestamp } from "../dates";
 import { defaultDataset } from "../defaults";
 import { fillOpenedAt, withOpenedAt } from "../jobs";
+import type { QueueItem } from "../queue";
 import { mergeDatasets } from "../merge";
 import { activitySchema, candidateSchema, datasetSchema, jobSchema, settingsSchema, templateSchema } from "../schema";
 import type { Activity, Candidate, Dataset, Job, Settings } from "../types";
@@ -16,6 +17,8 @@ interface RecruiterDB extends DBSchema {
   activities: { key: string; value: Activity; indexes: { byCandidate: string } };
   /** "settings" và "meta" */
   kv: { key: string; value: unknown };
+  /** Hàng chờ phân tích CV (xem RecruiterStore.queue). */
+  cvQueue: { key: string; value: QueueItem };
 }
 
 type StoreName = "jobs" | "candidates" | "templates" | "activities" | "kv";
@@ -36,7 +39,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
   if (!userId) throw new Error("Thiếu user id");
   const name = databaseName(userId);
 
-  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 2, {
+  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 3, {
     async upgrade(database, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         database.createObjectStore("jobs", { keyPath: "id" });
@@ -52,6 +55,8 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
         const filled = withOpenedAt(jobs, candidates, toIsoDate(now()));
         await Promise.all(filled.filter((job, i) => job !== jobs[i]).map((job) => transaction.objectStore("jobs").put(job)));
       }
+      // v3: hàng chờ phân tích CV
+      if (oldVersion < 3) database.createObjectStore("cvQueue", { keyPath: "id" });
     },
   });
 
@@ -239,7 +244,25 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
     return record;
   }
 
+  const queue: RecruiterStore["queue"] = {
+    async list() {
+      return db.getAll("cvQueue");
+    },
+    async put(items) {
+      const tx = db.transaction("cvQueue", "readwrite");
+      await Promise.all([...items.map((item) => tx.store.put(item)), tx.done]);
+    },
+    async remove(ids) {
+      const tx = db.transaction("cvQueue", "readwrite");
+      await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+    },
+    async clear() {
+      await db.clear("cvQueue");
+    },
+  };
+
   return {
+    queue,
     async list<K extends CollectionName>(collection: K, options?: { includeHidden?: boolean }) {
       const all = (await db.getAll(collection)) as Collections[K][];
       return options?.includeHidden ? all : all.filter((r) => !r.hidden);

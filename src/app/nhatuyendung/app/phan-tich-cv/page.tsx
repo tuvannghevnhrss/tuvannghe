@@ -11,6 +11,7 @@ import { Button, Card, Field, inputClass, useToast } from "@/components/recruite
 import { modelOf } from "@/lib/recruiter/ai/config";
 import { PROVIDERS } from "@/lib/recruiter/ai/providers";
 import { toIsoDate } from "@/lib/recruiter/dates";
+import { staleItems } from "@/lib/recruiter/queue";
 import { useRecruiterData } from "@/lib/recruiter/store/useRecruiter";
 
 const STATUS_CLASS: Record<QueueStatus, string> = {
@@ -32,6 +33,7 @@ export default function CvAnalysisPage() {
   const [owner, setOwner] = useState<string | null>(null);
   const [date, setDate] = useState(() => toIsoDate(new Date()));
   const [dragging, setDragging] = useState(false);
+  const [keepStale, setKeepStale] = useState(false);
 
   if (!data) return <p className="text-sm text-slate-500">Đang tải…</p>;
 
@@ -59,6 +61,8 @@ export default function CvAnalysisPage() {
     addFiles(e.dataTransfer.files);
   }
 
+  const stale = staleItems(queue.items, Date.now());
+  const unsaved = queue.items.filter((i) => i.status !== "saved").length;
   const waiting = queue.items.filter((i) => i.status === "waiting" && i.text.trim()).length;
 
   return (
@@ -119,14 +123,38 @@ export default function CvAnalysisPage() {
             </Button>
           )}
         </div>
-        <p className="mt-2 text-xs text-slate-500">Hàng chờ chỉ giữ trong lúc trang đang mở. Tải lại trang sẽ mất các CV chưa lưu.</p>
+        <p className="mt-2 text-xs text-slate-500">
+          Hàng chờ được lưu trong trình duyệt này (nội dung chữ đã đọc, không lưu file gốc), nên tải lại trang vẫn còn. CV đã lưu thành hồ sơ tự rời hàng chờ sau 24 giờ.
+        </p>
       </Card>
+
+      {!keepStale && !!stale.length && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span className="min-w-0 flex-1">Có {stale.length} CV chưa lưu nằm trong hàng chờ quá 7 ngày. Bạn có muốn xóa không?</span>
+          <Button size="sm" variant="danger" onClick={() => queue.removeStale()}>Xóa các CV này</Button>
+          <Button size="sm" onClick={() => setKeepStale(true)}>Giữ lại</Button>
+        </div>
+      )}
 
       <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <Card title={`Hàng chờ (${queue.items.length})`}>
           {!queue.items.length ? (
             <p className="text-sm text-slate-500">Chưa có CV nào.</p>
           ) : (
+            <>
+            <div className="mb-2 flex justify-end">
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={!!queue.batch}
+                onClick={() => {
+                  const warning = unsaved ? `${unsaved} CV chưa lưu sẽ mất.` : "";
+                  if (confirm(`Xóa toàn bộ hàng chờ? ${warning}`.trim())) void queue.clearAll();
+                }}
+              >
+                Xóa hàng chờ
+              </Button>
+            </div>
             <ul className="max-h-[70vh] space-y-2 overflow-y-auto">
               {queue.items.map((item) => (
                 <li key={item.id}>
@@ -148,6 +176,7 @@ export default function CvAnalysisPage() {
                 </li>
               ))}
             </ul>
+            </>
           )}
         </Card>
         {queue.selected ? (
