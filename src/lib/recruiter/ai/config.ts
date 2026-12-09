@@ -3,7 +3,7 @@
  * API key không bao giờ vào IndexedDB hay file Excel. Mỗi nhà cung cấp một key riêng
  * để key của hãng này không bị gửi nhầm sang hãng khác.
  */
-import { PROVIDER_IDS, PROVIDERS, type ProviderId } from "./providers";
+import { defaultModelOf, PROVIDER_IDS, type ProviderId } from "./providers";
 
 export type AiConfig = {
   mode: "copy" | "api";
@@ -17,7 +17,7 @@ export const DEFAULT_AI_CONFIG: AiConfig = { mode: "copy", provider: "anthropic"
 
 export const aiConfigKey = (userId: string) => `tvn-recruiter-ai-${userId}`;
 
-export const modelOf = (config: AiConfig) => config.models[config.provider]?.trim() || PROVIDERS[config.provider].defaultModel;
+export const modelOf = (config: AiConfig) => config.models[config.provider]?.trim() || defaultModelOf(config.provider);
 export const keyOf = (config: AiConfig) => config.keys[config.provider] ?? "";
 export const maskKey = (key: string) => (key ? `••••${key.slice(-4)}` : "");
 

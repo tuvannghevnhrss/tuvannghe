@@ -4,6 +4,7 @@
  * Soạn tin từ mẫu. Không gửi hộ: người dùng tự gửi qua email / Zalo của mình
  * rồi bấm "Đánh dấu đã gửi" để ghi vào lịch sử.
  */
+import Link from "next/link";
 import { useState } from "react";
 import { ApiClientError, rewriteMessage } from "@/lib/recruiter/ai/client";
 import { buildRewritePrompt } from "@/lib/recruiter/ai/prompts";
@@ -36,6 +37,7 @@ export default function MessageComposer({ data, initialCandidateId }: { data: Da
   const [draft, setDraft] = useState<Draft | null>(null);
   const [moveChoice, setMoveChoice] = useState<{ key: string; value: boolean } | null>(null);
   const [rewriting, setRewriting] = useState(false);
+  const [rewriteError, setRewriteError] = useState<{ message: string; code: string } | null>(null);
   const [paste, setPaste] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -113,13 +115,15 @@ export default function MessageComposer({ data, initialCandidateId }: { data: Da
       return;
     }
     setRewriting(true);
+    setRewriteError(null);
     try {
       const restored = restore(await rewriteMessage(config, masked));
       if (restored === null) return toast(LOST_INFO);
       edit({ body: restored });
       toast("AI đã viết lại. Hãy đọc kỹ trước khi gửi.");
     } catch (err) {
-      toast(`AI lỗi: ${err instanceof ApiClientError ? err.message : "không viết lại được"}`);
+      const known = err instanceof ApiClientError;
+      setRewriteError({ message: `AI lỗi: ${known ? err.message : "không viết lại được"}`, code: known ? err.code : "" });
     } finally {
       setRewriting(false);
     }
@@ -212,6 +216,17 @@ export default function MessageComposer({ data, initialCandidateId }: { data: Da
             </Button>
             {draft?.key === key && template && <Button onClick={() => setDraft(null)}>Khôi phục theo mẫu</Button>}
           </div>
+
+          {rewriteError && (
+            <p role="alert" className="flex flex-wrap items-center gap-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+              <span className="min-w-0 flex-1">{rewriteError.message}</span>
+              {rewriteError.code === "MODEL_NOT_FOUND" && (
+                <Link href="/nhatuyendung/app/cai-dat#ai" className="rounded-lg border border-red-300 bg-white px-3 py-1 font-medium">
+                  Chọn model khác
+                </Link>
+              )}
+            </p>
+          )}
 
           {paste !== null && (
             <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">

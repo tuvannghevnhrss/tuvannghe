@@ -297,6 +297,58 @@ describe("giao diện nhà tuyển dụng", () => {
     store.close();
   });
 
+  describe("chọn model AI", () => {
+    const saved = () => JSON.parse(localStorage.getItem(aiConfigKey(userId)) ?? "{}");
+    const seed = (config: object) => localStorage.setItem(aiConfigKey(userId), JSON.stringify({ mode: "api", provider: "openai", ...config }));
+
+    it("chọn trong danh sách, hoặc 'Khác…' và gõ tên; tên sai định dạng không được lưu", async () => {
+      seed({});
+      mount(<SettingsPage />);
+      const select = (await screen.findByLabelText("Model")) as HTMLSelectElement;
+      expect([...select.options].map((o) => o.value)).toEqual(["gpt-6-luna", "gpt-6.2-sol", "__other"]);
+      expect(select.value).toBe("gpt-6-luna");
+
+      type("Model", "gpt-6.2-sol");
+      expect(saved().models.openai).toBe("gpt-6.2-sol");
+
+      type("Model", "__other");
+      const input = screen.getByLabelText(/Tên model/) as HTMLInputElement;
+      expect(input.value).toBe("gpt-6.2-sol");
+      type(/Tên model/, "gpt-moi-1");
+      expect(saved().models.openai).toBe("gpt-moi-1");
+      type(/Tên model/, "ten sai");
+      expect(screen.getByRole("alert").textContent).toContain("chưa lưu");
+      expect(saved().models.openai).toBe("gpt-moi-1");
+
+      type("Model", "gpt-6-luna");
+      expect(screen.queryByLabelText(/Tên model/)).toBeNull();
+      expect(saved().models.openai).toBe("gpt-6-luna");
+    });
+
+    it("model đã lưu không còn trong danh sách thì giữ nguyên và hiện ở mục 'Khác…'", async () => {
+      seed({ models: { openai: "gpt-cu-da-bo" } });
+      mount(<SettingsPage />);
+      expect(((await screen.findByLabelText("Model")) as HTMLSelectElement).value).toBe("__other");
+      expect((screen.getByLabelText(/Tên model/) as HTMLInputElement).value).toBe("gpt-cu-da-bo");
+      expect(saved().models.openai).toBe("gpt-cu-da-bo");
+    });
+
+    it("model không tồn tại: báo lỗi kèm nút 'Chọn model khác' dẫn tới Cài đặt → AI", async () => {
+      seed({ keys: { openai: "sk-test-12345678" } });
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: "MODEL_NOT_FOUND", message: "Không tìm thấy model." }), { status: 400 }));
+      const store = await inspect();
+      mount(<CvAnalysisPage />);
+      await chooseJob();
+      click("+ Dán nội dung CV thủ công");
+      type("Nội dung CV", CV);
+      click("Phân tích CV này");
+      const link = await screen.findByRole("link", { name: "Chọn model khác" });
+      expect(link.getAttribute("href")).toBe("/nhatuyendung/app/cai-dat#ai");
+      expect(screen.getByRole("alert").textContent).toContain("Không tìm thấy model");
+      store.close();
+    });
+  });
+
   it("Kanban: chuyển vào cột kết thúc thì hỏi lý do, hủy thì giữ nguyên", async () => {
     const store = await inspect();
     const { id } = await store.upsert("candidates", { fullName: "Lê Chi", jobId: "VT001" });

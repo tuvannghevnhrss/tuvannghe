@@ -1,6 +1,7 @@
 "use client";
 
 /** Chi tiết một CV trong hàng chờ: xem nội dung, chạy AI, duyệt và lưu. */
+import Link from "next/link";
 import { useState } from "react";
 import { AiResultError } from "@/lib/recruiter/ai/parseResult";
 import { buildAnalyzePrompt } from "@/lib/recruiter/ai/prompts";
@@ -97,7 +98,16 @@ export default function CvReview({ item, data }: { item: QueueItem; data: Datase
         Vị trí: <b>{job?.title ?? "?"}</b> · Nguồn: {item.source || "—"} · Phụ trách: {item.owner || "—"} · Nhận CV: {formatDate(item.receivedDate)}
       </p>
 
-      {item.error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{item.error}</p>}
+      {item.error && (
+        <p role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <span className="min-w-0 flex-1">{item.error}</span>
+          {item.errorCode === "MODEL_NOT_FOUND" && (
+            <Link href="/nhatuyendung/app/cai-dat#ai" className="rounded-lg border border-red-300 bg-white px-3 py-1 font-medium">
+              Chọn model khác
+            </Link>
+          )}
+        </p>
+      )}
 
       {item.status === "reading" ? (
         <p className="mt-3 text-sm text-slate-500">Đang đọc file…</p>

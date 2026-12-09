@@ -34,6 +34,8 @@ export type QueueItem = QueueContextInfo & {
   contact: { email: string; phone: string };
   status: QueueStatus;
   error: string;
+  /** Mã lỗi của lần phân tích gần nhất (vd MODEL_NOT_FOUND). */
+  errorCode: string;
   paste: string;
   result: AiResult | null;
   form: ReviewForm | null;
@@ -81,6 +83,7 @@ function useQueueState() {
       text: "",
       contact: { email: "", phone: "" },
       error: "",
+      errorCode: "",
       paste: "",
       result: null,
       form: null,
@@ -110,13 +113,13 @@ function useQueueState() {
         patch(id, { status: "error", error: "Vị trí của CV này đã bị xóa." });
         return "";
       }
-      patch(id, { status: "analyzing", error: "" });
+      patch(id, { status: "analyzing", error: "", errorCode: "" });
       try {
         applyResult(id, await analyzeCv(config, job, textForAi(item, config)));
         return "";
       } catch (err) {
         const message = err instanceof ApiClientError ? err.message : "Không phân tích được.";
-        patch(id, { status: "error", error: `AI lỗi: ${message}` });
+        patch(id, { status: "error", error: `AI lỗi: ${message}`, errorCode: err instanceof ApiClientError ? err.code : "" });
         return err instanceof ApiClientError ? err.code : "UNKNOWN";
       }
     };

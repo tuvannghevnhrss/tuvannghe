@@ -2,19 +2,49 @@
  * Cấu hình nhà cung cấp AI — nơi duy nhất khai báo tên model.
  * URL cố định ở callProvider.ts; người dùng không nhập URL (tránh SSRF).
  *
- * TODO trước khi phát hành: kiểm tra lại tên model hiện hành của từng hãng.
- * Lần đối chiếu gần nhất: 09/12/2026.
+ * Ngày đối chiếu tên model: 09/12/2026, theo tài liệu chính thức:
+ *  - OpenAI:    https://developers.openai.com/api/docs/models (gpt-6-luna, gpt-6.2-sol: Chat Completions "Supported")
+ *  - Anthropic: https://platform.claude.com/docs/en/about-claude/models/overview
+ *  - Google:    https://aistudio.google.com/docs/models (badge Stable)
+ * `gpt-6.2-astra` chưa đưa vào vì chưa xác nhận được hỗ trợ Chat Completions.
+ * TODO trước mỗi lần phát hành: đối chiếu lại các tên này.
  */
 
 // Giai đoạn sau có thể thêm "tuvannghe" (gói trả phí dùng key của hệ thống) — chưa cài đặt.
 export const PROVIDER_IDS = ["anthropic", "openai", "gemini"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
-export const PROVIDERS: Record<ProviderId, { label: string; defaultModel: string; keyPage: string }> = {
-  anthropic: { label: "Anthropic (Claude)", defaultModel: "claude-haiku-5-5", keyPage: "console.anthropic.com" },
-  openai: { label: "OpenAI (ChatGPT)", defaultModel: "gpt-6-luna", keyPage: "platform.openai.com" },
-  gemini: { label: "Google Gemini", defaultModel: "gemini-3.5-flash-lite", keyPage: "aistudio.google.com" },
+export type ModelOption = { id: string; label: string; hint: string };
+
+/** Model đầu tiên của mỗi hãng là mặc định (rẻ, nhanh, đủ cho chấm CV). */
+export const PROVIDERS: Record<ProviderId, { label: string; keyPage: string; models: ModelOption[] }> = {
+  anthropic: {
+    label: "Anthropic (Claude)",
+    keyPage: "console.anthropic.com",
+    models: [
+      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", hint: "Nhanh, rẻ" },
+      { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", hint: "Chất lượng cao" },
+    ],
+  },
+  openai: {
+    label: "OpenAI (ChatGPT)",
+    keyPage: "platform.openai.com",
+    models: [
+      { id: "gpt-6-luna", label: "GPT-6 Luna", hint: "Nhanh, rẻ" },
+      { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", hint: "Chất lượng cao" },
+    ],
+  },
+  gemini: {
+    label: "Google Gemini",
+    keyPage: "aistudio.google.com",
+    models: [
+      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", hint: "Nhanh, rẻ" },
+      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", hint: "Chất lượng cao" },
+    ],
+  },
 };
+
+export const defaultModelOf = (provider: ProviderId) => PROVIDERS[provider].models[0].id;
 
 /** Tên model hợp lệ: không cho ký tự có thể đổi đường dẫn URL. */
 export const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;

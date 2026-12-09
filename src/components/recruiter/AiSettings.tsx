@@ -3,22 +3,49 @@
 import { useState } from "react";
 import { ApiClientError, testAiKey } from "@/lib/recruiter/ai/client";
 import { keyOf, maskKey, modelOf, type AiConfig } from "@/lib/recruiter/ai/config";
-import { API_KEY_PATTERN, PROVIDER_IDS, PROVIDERS, type ProviderId } from "@/lib/recruiter/ai/providers";
+import { API_KEY_PATTERN, MODEL_PATTERN, PROVIDER_IDS, PROVIDERS, type ProviderId } from "@/lib/recruiter/ai/providers";
 import { useAiConfig } from "./AiConfigContext";
 import { Button, Card, Field, inputClass, useToast } from "./ui";
+
+const OTHER = "__other";
+const MODEL_SELECT_ID = "ai-model-select";
 
 export default function AiSettings() {
   const { config, update } = useAiConfig();
   const toast = useToast();
   const [draftKey, setDraftKey] = useState("");
-  const [test, setTest] = useState<{ state: "idle" | "busy" | "ok" | "error"; message?: string }>({ state: "idle" });
+  const [test, setTest] = useState<{ state: "idle" | "busy" | "ok" | "error"; message?: string; code?: string }>({ state: "idle" });
+  // người dùng chọn "Khác…" và đang gõ tên model
+  const [custom, setCustom] = useState<{ provider: ProviderId; text: string } | null>(null);
   const savedKey = keyOf(config);
   const provider = PROVIDERS[config.provider];
+
+  const current = modelOf(config);
+  const listed = provider.models.some((m) => m.id === current);
+  // model đã lưu nhưng không còn trong danh sách đề xuất thì giữ nguyên và hiện ở mục "Khác"
+  const otherMode = !listed || custom?.provider === config.provider;
+  const customText = custom?.provider === config.provider ? custom.text : current;
+  const customInvalid = otherMode && !MODEL_PATTERN.test(customText.trim());
 
   const change = (patch: Partial<AiConfig>) => {
     update(patch);
     setTest({ state: "idle" });
   };
+  const setModel = (id: string) => change({ models: { ...config.models, [config.provider]: id } });
+
+  function chooseModel(value: string) {
+    if (value === OTHER) setCustom({ provider: config.provider, text: current });
+    else {
+      setCustom(null);
+      setModel(value);
+    }
+  }
+
+  function typeModel(text: string) {
+    setCustom({ provider: config.provider, text });
+    // tên không hợp lệ thì chưa lưu, để không gửi đi một tên sai định dạng
+    if (MODEL_PATTERN.test(text.trim())) setModel(text.trim());
+  }
 
   function saveKey() {
     const key = draftKey.trim();
@@ -41,7 +68,8 @@ export default function AiSettings() {
       await testAiKey(config);
       setTest({ state: "ok", message: "Kết nối thành công." });
     } catch (err) {
-      setTest({ state: "error", message: err instanceof ApiClientError ? err.message : "Không kiểm tra được." });
+      const known = err instanceof ApiClientError;
+      setTest({ state: "error", message: known ? err.message : "Không kiểm tra được.", code: known ? err.code : undefined });
     }
   }
 
@@ -60,16 +88,24 @@ export default function AiSettings() {
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Nhà cung cấp">
                 <select className={inputClass} value={config.provider}
-                  onChange={(e) => { setDraftKey(""); change({ provider: e.target.value as ProviderId }); }}>
+                  onChange={(e) => { setDraftKey(""); setCustom(null); change({ provider: e.target.value as ProviderId }); }}>
                   {PROVIDER_IDS.map((id) => <option key={id} value={id}>{PROVIDERS[id].label}</option>)}
                 </select>
               </Field>
-              <Field label="Tên model">
-                <input className={inputClass} value={config.models[config.provider] ?? provider.defaultModel}
-                  onChange={(e) => change({ models: { ...config.models, [config.provider]: e.target.value.trim() } })}
-                  onBlur={() => !config.models[config.provider] && change({ models: { ...config.models, [config.provider]: modelOf(config) } })} />
+              <Field label="Model">
+                <select id={MODEL_SELECT_ID} className={inputClass} value={otherMode ? OTHER : current} onChange={(e) => chooseModel(e.target.value)}>
+                  {provider.models.map((m) => <option key={m.id} value={m.id}>{`${m.label} — ${m.hint}`}</option>)}
+                  <option value={OTHER}>Khác…</option>
+                </select>
               </Field>
             </div>
+
+            {otherMode && (
+              <Field label="Tên model (theo tài liệu của nhà cung cấp)">
+                <input className={inputClass} value={customText} spellCheck={false} aria-invalid={customInvalid} onChange={(e) => typeModel(e.target.value)} />
+                {customInvalid && <span role="alert" className="text-red-700">Chỉ gồm chữ, số và các ký tự . _ : - (chưa lưu).</span>}
+              </Field>
+            )}
 
             {savedKey ? (
               <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700">
@@ -88,11 +124,14 @@ export default function AiSettings() {
             )}
 
             <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={runTest} disabled={!savedKey || test.state === "busy"}>
+              <Button onClick={runTest} disabled={!savedKey || test.state === "busy" || customInvalid}>
                 {test.state === "busy" ? "Đang kiểm tra…" : "Kiểm tra kết nối"}
               </Button>
               {test.message && (
                 <span role="status" className={`text-sm ${test.state === "ok" ? "text-emerald-700" : "text-red-700"}`}>{test.message}</span>
+              )}
+              {test.code === "MODEL_NOT_FOUND" && (
+                <Button size="sm" onClick={() => document.getElementById(MODEL_SELECT_ID)?.focus()}>Chọn model khác</Button>
               )}
             </div>
 
