@@ -109,7 +109,11 @@ export interface RecruiterStore {
 
   /** Toàn bộ dữ liệu, gồm cả bản ghi đã ẩn. */
   exportAll(): Promise<Dataset>;
-  importAll(data: Dataset, mode: ImportMode): Promise<void>;
+  /**
+   * "Gộp" luôn giữ ẩn danh cho người đã ẩn danh ở bất kỳ bên nào. "Thay thế" cũng giữ ẩn danh những người đã ẩn danh trên máy này,
+   * trừ khi restoreAnonymized (người dùng chọn rõ, chấp nhận khôi phục dữ liệu cá nhân từ file cũ).
+   */
+  importAll(data: Dataset, mode: ImportMode, options?: { restoreAnonymized?: boolean }): Promise<void>;
 
   /** Gọi lại khi dữ liệu đổi (kể cả từ tab khác). Trả về hàm hủy đăng ký. */
   subscribe(listener: () => void): () => void;

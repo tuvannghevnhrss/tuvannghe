@@ -7,7 +7,7 @@ import { interviewLog, fillInterviews, legacyFields, scheduleChanged } from "../
 import { fillOpenedAt, withOpenedAt } from "../jobs";
 import { fillPersonKeys, personKeyOf, withPersonKeys } from "../people";
 import { fillSalaryValues, parseSalary } from "../salary";
-import { addMonths, ANON_REASONS, anonymizeCandidate, anonymizeInterview, anonymizeTask, redactActivity, retentionLabel } from "../privacy";
+import { addMonths, ANON_REASONS, anonymizeCandidate, enforceAnonymization, anonymizeInterview, anonymizeTask, redactActivity, retentionLabel } from "../privacy";
 import { defaultTemplates } from "../templates";
 import type { QueueItem } from "../queue";
 import { mergeDatasets } from "../merge";
@@ -610,7 +610,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       return readDataset(writeTx());
     },
 
-    async importAll(data: Dataset, mode: ImportMode) {
+    async importAll(data: Dataset, mode: ImportMode, options: { restoreAnonymized?: boolean } = {}) {
       // Kiểm tra toàn bộ trước khi động tới dữ liệu đang có
       const incoming = datasetSchema.parse(data);
       await write(async (tx) => {
@@ -619,7 +619,10 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
         // Máy mới chỉ có dữ liệu mẫu thì "gộp" cũng là thay thế, để không lẫn dữ liệu mẫu vào
         const next =
           mode === "replace" || meta.pristine
-            ? { ...incoming, settings: { ...incoming.settings, currentUserName: current.settings.currentUserName, logoDataUrl: current.settings.logoDataUrl } }
+            ? {
+                ...(options.restoreAnonymized ? incoming : enforceAnonymization(incoming, [current])),
+                settings: { ...incoming.settings, currentUserName: current.settings.currentUserName, logoDataUrl: current.settings.logoDataUrl },
+              }
             : mergeDatasets(incoming, current, { preferLocalSettings: meta.settingsDirty });
         await Promise.all(ALL_STORES.filter((s) => s !== "kv").map((s) => tx.objectStore(s).clear()));
         const filled = fillInterviews(fillPersonKeys(fillOpenedAt(next, today())));

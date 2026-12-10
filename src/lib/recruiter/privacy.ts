@@ -4,7 +4,7 @@
  */
 import { addDays, parseDate, toIsoDate } from "./dates";
 import { personKeyOf } from "./people";
-import type { Activity, Candidate, Dataset, Interview, Task } from "./types";
+import type { Activity, Candidate, CvTextRecord, Dataset, Interview, Task } from "./types";
 
 export const ANON_PREFIX = "Ứng viên ẩn danh #";
 
@@ -122,6 +122,49 @@ export function anonymizeInterview(i: Interview, stamp: string): Interview {
 export function anonymizeTask(t: Task, stamp: string): Task {
   const { extra: _extra, ...rest } = t;
   return { ...rest, title: "Việc của hồ sơ ẩn danh", updatedAt: stamp };
+}
+
+/**
+ * Ẩn danh hóa "dính": áp lại lên kết quả gộp / nhập. Hồ sơ đã ẩn danh ở BẤT KỲ bên nào (máy này, file, máy khác)
+ * thì kết quả luôn bị xóa các trường cá nhân, dù bản kia mới hơn. Giữ các thay đổi không phải thông tin cá nhân của
+ * bản mới hơn (trạng thái, ngày, người phụ trách, điểm…), nên đồng nghiệp vẫn làm việc bình thường.
+ * Hàm thuần, kết quả không phụ thuộc thứ tự của `sources`.
+ */
+export function enforceAnonymization(data: Dataset, sources: Pick<Dataset, "candidates">[]): Dataset {
+  const anon = new Map<string, { key: string; at: string }>();
+  for (const source of sources) {
+    for (const c of source.candidates) {
+      if (!c.anonymizedAt) continue;
+      const key = c.personKey.startsWith("i:anon-") ? c.personKey : `i:anon-${c.id}`;
+      const known = anon.get(c.id);
+      anon.set(c.id, { key: known && known.key < key ? known.key : key, at: known && known.at < c.anonymizedAt ? known.at : c.anonymizedAt });
+    }
+  }
+  if (!anon.size) return data;
+
+  return {
+    ...data,
+    candidates: data.candidates.map((c) => {
+      const a = anon.get(c.id);
+      // giữ updatedAt của bản thắng để không đổi thứ tự gộp
+      return a ? { ...anonymizeCandidate(c, a.key, a.at), updatedAt: c.updatedAt } : c;
+    }),
+    interviews: data.interviews.map((i) => (anon.has(i.candidateId) ? { ...anonymizeInterview(i, i.updatedAt) } : i)),
+    tasks: data.tasks.map((t) => (anon.has(t.candidateId) ? { ...anonymizeTask(t, t.updatedAt) } : t)),
+    activities: data.activities.map((x) =>
+      anon.has(x.candidateId) && !x.redacted && !x.content.startsWith("Ẩn danh hóa hồ sơ") ? redactActivity(x) : x,
+    ),
+  };
+}
+
+/**
+ * Nội dung CV được phép nhập từ file sao lưu: bỏ của người đã ẩn danh trên máy này.
+ * Nhận ra người đó qua hồ sơ trong file (cùng mã hồ sơ, đã ẩn danh ở máy này), nên không cần lưu số điện thoại cũ ở đâu cả.
+ */
+export function cvTextsToImport(cvTexts: CvTextRecord[], incoming: Candidate[], current: Candidate[]): CvTextRecord[] {
+  const anonymizedHere = new Set(current.filter((c) => c.anonymizedAt).map((c) => c.id));
+  const blocked = new Set(incoming.filter((c) => anonymizedHere.has(c.id)).map((c) => c.personKey || personKeyOf(c)));
+  return cvTexts.filter((t) => !blocked.has(t.personKey));
 }
 
 export const ANON_REASONS = {

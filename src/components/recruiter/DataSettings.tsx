@@ -9,12 +9,14 @@ import { useFileLink } from "./FileLinkContext";
 import { useCvQueue } from "./cvQueue";
 import FileLinkSettings from "./FileLinkSettings";
 import StorageStatus from "./StorageStatus";
+import { cvTextsToImport } from "@/lib/recruiter/privacy";
 import { useRecruiterData } from "@/lib/recruiter/store/useRecruiter";
 import type { CvTextRecord } from "@/lib/recruiter/types";
 import { Button, Card, useToast } from "./ui";
 import { useBackup } from "./useBackup";
 
-type Preview = { fileName: string; data: Dataset; warnings: string[]; cvTexts: CvTextRecord[] };
+/** anonymizedHere: số người trong file đã được ẩn danh hóa trên máy này (file còn giữ dữ liệu cá nhân của họ). */
+type Preview = { fileName: string; data: Dataset; warnings: string[]; cvTexts: CvTextRecord[]; anonymizedHere: number };
 
 /** Sao lưu, khôi phục / nhập từ Excel. */
 export default function DataSettings() {
@@ -37,6 +39,7 @@ export default function DataSettings() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
+  const [restoreAnon, setRestoreAnon] = useState(false);
 
   async function choose(e: ChangeEvent<HTMLInputElement>) {
     const input = e.target;
@@ -48,7 +51,10 @@ export default function DataSettings() {
     if (file.size > MAX_IMPORT_BYTES) return setError("File lớn hơn 10 MB.");
     setWorking(true);
     try {
-      setPreview({ fileName: file.name, ...(await xlsxToDataset(await file.arrayBuffer())) });
+      const parsed = await xlsxToDataset(await file.arrayBuffer());
+      const here = new Set((await store.exportAll()).candidates.filter((c) => c.anonymizedAt).map((c) => c.id));
+      setRestoreAnon(false);
+      setPreview({ fileName: file.name, ...parsed, anonymizedHere: parsed.data.candidates.filter((c) => here.has(c.id) && !c.anonymizedAt).length });
     } catch (err) {
       setError(err instanceof ExcelImportError ? err.message : "File có dữ liệu không đọc được.");
     } finally {
@@ -65,12 +71,18 @@ export default function DataSettings() {
 Liên kết với file ${fileLink.fileName} sẽ được gỡ, để dữ liệu cũ trong đó không bị gộp trở lại.` : "";
     const queueNote = queue.items.length ? `\n\nHàng chờ phân tích CV (${queue.items.length} CV) cũng sẽ bị xóa.` : "";
     if (mode === "replace" && !confirm(`Thay thế toàn bộ dữ liệu trên máy này bằng dữ liệu trong file? Thao tác này không hoàn tác được.${note}${queueNote}`)) return;
+    const restore = mode === "replace" && restoreAnon && preview.anonymizedHere > 0;
+    if (restore && !confirm(`CẢNH BÁO: bạn đang khôi phục họ tên, SĐT, email… của ${preview.anonymizedHere} người đã được ẩn danh hóa (có thể vì họ yêu cầu xóa dữ liệu). Chỉ làm khi chắc chắn được phép. Tiếp tục?`)) return;
+    if (restore && !confirm("Xác nhận lần hai: khôi phục dữ liệu cá nhân từ file cũ?")) return;
     setWorking(true);
     try {
       if (mode === "replace" && linked) await fileLink.unlink();
-      await store.importAll(preview.data, mode);
+      const before = (await store.exportAll()).candidates;
+      await store.importAll(preview.data, mode, { restoreAnonymized: restore });
       if (mode === "replace") await store.cvTexts.clear();
-      for (const cv of preview.cvTexts) {
+      // không nhập lại nội dung CV của người đã ẩn danh trên máy này
+      const allowed = restore ? preview.cvTexts : cvTextsToImport(preview.cvTexts, preview.data.candidates, before);
+      for (const cv of allowed) {
         if (mode === "replace" || !(await store.cvTexts.get(cv.personKey))) await store.cvTexts.put(cv);
       }
       setCvCount((await store.cvTexts.list()).length);
@@ -130,6 +142,17 @@ Liên kết với file ${fileLink.fileName} sẽ được gỡ, để dữ liệ
                   {preview.warnings.slice(0, 100).map((w, i) => <li key={i}>{w}</li>)}
                 </ul>
               </details>
+            )}
+            {preview.anonymizedHere > 0 && (
+              <div role="alert" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+                <p>
+                  File này còn dữ liệu cá nhân của <b>{preview.anonymizedHere}</b> người đã được ẩn danh hóa trên máy này. Mặc định các hồ sơ đó <b>vẫn giữ ẩn danh</b> (cả khi Gộp lẫn Thay thế); nội dung CV của họ cũng không được nhập lại.
+                </p>
+                <label className="flex items-start gap-2 text-xs">
+                  <input type="checkbox" className="mt-0.5" checked={restoreAnon} onChange={(e) => setRestoreAnon(e.target.checked)} />
+                  <span>Chỉ với “Thay thế”: khôi phục cả dữ liệu cá nhân của họ từ file này (không nên; sẽ hỏi xác nhận hai lần)</span>
+                </label>
+              </div>
             )}
             <p className="text-xs text-slate-500">
               <b>Gộp</b>: giữ cả hai, hồ sơ trùng mã lấy bản cập nhật mới hơn. <b>Thay thế</b>: xóa dữ liệu trên máy rồi dùng dữ liệu trong file.

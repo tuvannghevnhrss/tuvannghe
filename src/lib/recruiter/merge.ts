@@ -1,5 +1,6 @@
 /** Gộp hai bộ dữ liệu theo id + updatedAt (port từ merge() của bản HTML). */
 import { compareActivities } from "./candidates";
+import { enforceAnonymization } from "./privacy";
 import type { Activity, Dataset, Settings } from "./types";
 
 type Versioned = { id: string; updatedAt: string };
@@ -45,7 +46,8 @@ export type MergeOptions = {
  */
 export function mergeDatasets(base: Dataset, local: Dataset, options: MergeOptions = {}): Dataset {
   const settings: Settings = options.preferLocalSettings ? local.settings : base.settings;
-  return {
+  return enforceAnonymization(
+    {
     jobs: mergeById(base.jobs, local.jobs),
     candidates: mergeById(base.candidates, local.candidates),
     templates: mergeById(base.templates, local.templates),
@@ -55,5 +57,7 @@ export function mergeDatasets(base: Dataset, local: Dataset, options: MergeOptio
     activities: mergeActivities(base.activities, local.activities),
     // "Tôi là" luôn là của máy này
     settings: { ...settings, currentUserName: local.settings.currentUserName, logoDataUrl: local.settings.logoDataUrl },
-  };
+    },
+    [base, local],
+  );
 }
