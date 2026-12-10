@@ -140,3 +140,21 @@ describe("giao diện chọn nhiều", () => {
     expect(acts.filter((a) => a.type === "message")).toHaveLength(3);
   });
 });
+
+describe("20 hồ sơ: loại hàng loạt có lý do rồi hoàn tác", () => {
+  it("dữ liệu trở lại đúng như cũ (hồ sơ và nhật ký)", async () => {
+    const store = await createLocalStore({ userId: crypto.randomUUID() });
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i++) ids.push((await store.upsert("candidates", { fullName: `UV ${i}`, phone: `09100000${String(i).padStart(2, "0")}`, jobId: "VT001" })).id);
+    const before = await store.exportAll();
+    const { count, undo } = await store.bulkUpdate(ids, { status: "Loại", note: "Đã đủ người" });
+    expect(count).toBe(20);
+    expect((await store.list("candidates")).every((c) => c.status === "Loại" && c.reason === "Đã đủ người")).toBe(true);
+    await store.undoBulk(undo);
+    const after = await store.exportAll();
+    const strip = (d: typeof before) => d.candidates.map(({ updatedAt: _u, ...rest }) => rest);
+    expect(strip(after)).toEqual(strip(before));
+    expect(after.activities.map((a) => a.id).sort()).toEqual(before.activities.map((a) => a.id).sort());
+    store.close();
+  });
+});

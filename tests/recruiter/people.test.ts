@@ -123,3 +123,13 @@ describe("localStore: khóa người", () => {
     expect((await store.listActivities(c.id))[0].content).toBe("Tạo từ kho ứng viên");
   });
 });
+
+describe("tìm trong kho theo kỹ năng", () => {
+  it("tìm 'excel' ra người có kỹ năng đó, kể cả khi người đó đang ở trạng thái Lưu pool", () => {
+    const people = buildPeople(
+      [keyed("a", { phone: "0911000001", status: "Lưu pool", skills: "Excel, kế toán thuế" }), keyed("b", { phone: "0911000002", status: "Lưu pool", skills: "Bán hàng B2B" })],
+      [],
+    );
+    expect(filterPeople(people, { ...DEFAULT_PEOPLE_FILTER, query: "excel" }).map((p) => p.applications[0].id)).toEqual(["a"]);
+  });
+});

@@ -9,9 +9,9 @@ Hướng dẫn cho người dùng cuối nằm trong ứng dụng (`/nhatuyendun
 |---|---|
 | `/nhatuyendung` | Trang giới thiệu (công khai, cho phép index) |
 | `/nhatuyendung/app` | Việc cần làm, chỉ số, phễu, theo nguồn |
-| `/nhatuyendung/app/{vi-tri,phan-tich-cv,ung-vien,tin-nhan,bao-cao,cai-dat,huong-dan}` | Ứng dụng (cần đăng nhập, `noindex`) |
+| `/nhatuyendung/app/{vi-tri,phan-tich-cv,ung-vien,kho-ung-vien,lich-pv,tin-nhan,bao-cao,cai-dat,huong-dan}` | Ứng dụng (cần đăng nhập, `noindex`) |
 | `POST /api/nhatuyendung/extract` | File CV → `{text, email, phone}` |
-| `POST /api/nhatuyendung/ai/{analyze,rewrite,test}` | Chuyển tiếp lời gọi AI bằng key của người dùng |
+| `POST /api/nhatuyendung/ai/{analyze,rewrite,jd,test}` | Chuyển tiếp lời gọi AI bằng key của người dùng (`jd`: soạn mô tả công việc) |
 
 Dữ liệu ứng viên chỉ nằm ở trình duyệt. Server không có bảng, file hay log nào cho phân hệ này.
 
@@ -90,9 +90,10 @@ Quy ước quan trọng:
 - [ ] Chạy phần "Cần người thật" trong `TEST_VONG2.md` (đăng nhập thật, file CV thật, API key thật, Safari).
 - [ ] Chạy hết tiêu chí nghiệm thu trong `PROMPT_MVP_LOCAL.md` trên trình duyệt thật, gồm kéo thả Kanban, mở email/Gmail/Zalo, in PDF, liên kết file Excel.
 - [ ] Mở file xuất từ web bằng bản HTML đang dùng.
-- [ ] Chạy migration giới hạn lượt gọi trên database Supabase (xem mục Migration database).
+- [ ] Chạy hai migration giới hạn lượt gọi trên database Supabase (xem mục Migration database).
+- [ ] Chạy phần "Cần người thật" trong `TEST_VONG3.md` (mở `.ics` trong Outlook/Google Calendar, mở thư offer `.docx` trong Word, in PDF, gọi AI thật cho soạn JD).
 - [ ] Rà trang `/privacy` để mô tả việc CV đi qua máy chủ và tới nhà cung cấp AI.
-- [ ] Quyết định có cần chức năng xóa hẳn dữ liệu cá nhân của ứng viên.
+- [x] Xóa dữ liệu cá nhân: đã có ẩn danh hóa (vòng 3, mục 4.1). Còn việc người dùng tự xóa các file sao lưu cũ đã tải.
 
 ## Vòng 2 (sửa lỗi và hoàn thiện)
 
@@ -123,9 +124,60 @@ Kiểm thử: `pnpm test` (358 test), `pnpm exec tsc --noEmit`, `pnpm lint`, `pn
 
 `gpt-6.2-astra` chưa đưa vào vì chưa xác nhận được hỗ trợ Chat Completions. Một đánh giá bên ngoài từng cho rằng `gpt-6-luna` không tồn tại; kiểm tra lại trên trang chính thức cho thấy nó là model hiện hành (nhãn "Latest"), còn `gpt-6-astra` và `gpt-5.6-luna` mới là tên không có trên trang.
 
+## Vòng 3 (khớp cách làm thực tế, báo cáo cho quản lý, tuân thủ)
+
+Kiểm thử: `pnpm test` (34 file, hơn 500 test), `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm build`. Kết quả và những mục chưa chạy được: `TEST_VONG3.md`.
+
+| Mục | Thay đổi |
+|---|---|
+| 1.1 | Kho ứng viên (`/kho-ung-vien`): một người nhiều hồ sơ ứng tuyển (khóa `personKey` theo SĐT, rồi email), ứng tuyển vị trí khác, chấm lại bằng nội dung CV đã lưu (`cvTexts`) |
+| 1.2 | Chọn nhiều hồ sơ: đổi trạng thái, phân công, ẩn, nhắn nhóm (BCC), xuất Excel; một giao dịch, hoàn tác trong 10 giây |
+| 1.3 | Việc cần làm / gọi lại (`tasks`), "Kết quả liên hệ" trong hồ sơ, gợi ý loại sau 3 lần không nghe máy |
+| 2.1 | Nhập ứng viên từ Excel/CSV của trang tuyển dụng: tự tìm dòng tiêu đề, ghép cột (nhớ theo nguồn), xử lý trùng |
+| 2.2 | Phỏng vấn nhiều vòng (`interviews`) + phiếu đánh giá + phiếu in + file mời `.ics` + lịch tuần `/lich-pv` |
+| 3.1 | Thử việc: trạng thái "Qua thử việc" (bước phễu thứ 9) và "Không qua thử việc", hạn thử việc, nhắc việc |
+| 3.2 | Lương mong muốn, tự tách số từ chuỗi (`salary.ts`), so với offer, trung vị theo vị trí |
+| 3.3 | Chi phí tuyển dụng theo nguồn × tháng (`sourceCosts`), phân bổ về từng CV, chi phí/CV, /người nhận việc, /người qua thử việc |
+| 4.1 | Đồng ý xử lý dữ liệu, thời hạn lưu hồ sơ, gia hạn, ẩn danh hóa (không hoàn tác) |
+| 4.2 | AI soạn JD (`POST /api/nhatuyendung/ai/jd`), cảnh báo yêu cầu phân biệt đối xử |
+| 4.3 | Xuất thư offer Word (`docx`) và trang in A4 |
+
+### Mô hình dữ liệu thêm ở vòng 3
+
+| Thay đổi | Ghi chú |
+|---|---|
+| `Candidate` thêm `personKey`, `expectedSalary(+Value)`, `offerSalaryValue`, `probationEndDate`, `probationNote`, `consentStatus/Date/Note`, `retentionUntil`, `anonymizedAt` | Các trường PV cũ (`interviewDate/Time/Place/interviewer/interviewResult`) giữ nguyên và tự đồng bộ theo vòng sắp tới (hoặc vòng cuối) |
+| `Interview` (mới), `Task` (mới), `SourceCost` (mới) | Thêm vào `Dataset`; `datasetSchema` cho phép thiếu (mặc định rỗng) nên file Excel cũ vẫn nhập được |
+| `Activity` thêm loại `contact`, `interview` và cờ `redacted` | Khi gộp, bản đã xóa nội dung (`redacted`) luôn thắng để dữ liệu cá nhân không quay lại từ file / máy khác |
+| `Job.interviewCriteria` | Tiêu chí chấm phỏng vấn; trống thì lấy từ yêu cầu BẮT BUỘC + 3 tiêu chí chung |
+| `Settings` thêm `saveCvText`, `importMappings`, `probationDays`, `retentionMonths`, `offerLetterTemplate`, `signerName`, `signerTitle`, `logoDataUrl` | `logoDataUrl` chỉ ở máy này, không vào Excel và không bị file nhập ghi đè |
+| Mẫu tin mặc định thêm 2 mẫu "Xin đồng ý lưu hồ sơ" (Email, Zalo) | Người dùng cũ được bổ sung khi nâng cấp IndexedDB (không đè mẫu đã sửa) |
+
+### Sheet và cột Excel thêm (chỉ thêm, không đổi cột cũ)
+
+- Sheet mới: `PhongVan`, `CongViec`, `ChiPhi`; `NoiDungCV` (chỉ khi người dùng chọn "Kèm nội dung CV").
+- `UngVien`: `MaNguoi`, `LuongMongMuon`, `LuongMongMuonSo`, `LuongOfferSo`, `NgayHetThuViec`, `GhiChuThuViec`, `DongYXuLyDuLieu`, `NgayDongY`, `GhiChuDongY`, `GiaHanLuuDen`, `NgayAnDanh`.
+- `JD`: `TieuChiPV` (sau `NgayMo`). `LichSu`: `DaAnDanh`.
+- `CaiDat`: `LuuNoiDungCV`, `SoNgayThuViec`, `SoThangLuuHoSo`, `MauThuOffer`, `NguoiKy`, `ChucVuNguoiKy`, `GhepCot` (JSON theo nguồn).
+- Bản HTML cũ không biết hai trạng thái thử việc mới: hồ sơ ở trạng thái đó sẽ bị đổi thành "Mới" khi mở bằng công cụ cũ.
+
+### Nâng cấp IndexedDB (tự động; có test nâng cấp từng bước)
+
+v4 kho `cvTexts` + `personKey` cho hồ sơ cũ · v5 `tasks` · v6 `interviews` (hồ sơ có ngày PV thành vòng 1, mã `pv-<mãHồSơ>-1` cố định) · v7 `sourceCosts` + điền số tiền lương cho hồ sơ cũ · v8 mẫu tin "Xin đồng ý lưu hồ sơ".
+
+### Phụ thuộc mới
+
+`docx` (tạo file Word tại trình duyệt). Không thêm thư viện nào khác.
+
+### Việc cần lưu ý khi vận hành
+
+- Ẩn danh hóa chỉ xóa dữ liệu trong trình duyệt này; file Excel đã tải, file liên kết và máy khác phải được người dùng xử lý. Giao diện đã nhắc sao lưu lại ngay sau khi ẩn danh.
+- Số liệu báo cáo giữ nguyên sau ẩn danh hóa vì chỉ xóa thông tin nhận ra người; `reason` (lý do loại) được giữ nên người dùng không nên ghi tên người vào ô này.
+- Phân bổ chi phí: mỗi khoản chia đều cho các CV cùng nguồn nhận trong tháng đó (gắn vị trí thì chỉ CV của vị trí đó). Khoản chưa có CV nào khớp được cảnh báo ở Cài đặt và chưa vào báo cáo.
+
 ## Migration database: giới hạn lượt gọi API
 
-Phân hệ chỉ cần một migration: `supabase/migrations/20261209_recruiter_rate_limits.sql` (bảng `recruiter_rate_limits` và hàm `recruiter_hit`).
+Phân hệ cần hai migration, chạy theo thứ tự: `supabase/migrations/20261209_recruiter_rate_limits.sql` (bảng `recruiter_rate_limits` và hàm `recruiter_hit`) rồi `supabase/migrations/20261210_recruiter_rate_limits_jd.sql` (thêm loại giới hạn `jd` cho AI soạn JD; chưa chạy thì route `/ai/jd` vẫn dùng được với giới hạn dự phòng và ghi một cảnh báo).
 Chỉ lưu số lượt theo người dùng và khung giờ/ngày, không lưu nội dung request. Bảng bật RLS và không có policy, nên client không đọc hay ghi trực tiếp được.
 
 Chạy một trong hai cách:
@@ -133,7 +185,7 @@ Chạy một trong hai cách:
 - Supabase CLI (đã `supabase login`): `supabase db query --linked -f supabase/migrations/20261209_recruiter_rate_limits.sql`
 - Hoặc dán nội dung file vào Supabase Dashboard → SQL Editor → Run.
 
-An toàn khi chạy lại. Hoàn tác: `supabase/rollbacks/20261209_recruiter_rate_limits_down.sql`.
+An toàn khi chạy lại. Hoàn tác: `supabase/rollbacks/20261210_recruiter_rate_limits_jd_down.sql` (chỉ bỏ `jd`) và `supabase/rollbacks/20261209_recruiter_rate_limits_down.sql`.
 Hàm đã được kiểm thử trên Postgres thật (PGlite) trong `tests/recruiter/rateLimitSql.test.ts`, chưa chạy trên database Supabase của dự án.
 
 | API | Theo giờ | Theo ngày (giờ Việt Nam) |
@@ -141,6 +193,7 @@ Hàm đã được kiểm thử trên Postgres thật (PGlite) trong `tests/recr
 | extract | 200 | 500 |
 | analyze | 60 | 300 |
 | rewrite | 60 | — |
+| jd | 30 | — |
 | test | 20 | — |
 
 Chỉnh ở `RATE_LIMITS` trong `src/lib/recruiter/server/api.ts`.
@@ -161,3 +214,6 @@ Chế độ CLOUD trên Supabase cho làm việc nhóm:
 4. Giới hạn lượt gọi chuyển sang Supabase/Upstash.
 5. Gói trả phí qua hệ thống thanh toán hiện có; điểm mở rộng `provider: "tuvannghe"`.
 6. Nối tin đăng ở `/tuyendung` để ứng viên nộp hồ sơ thẳng vào phễu.
+7. Yêu cầu tuyển dụng và phê duyệt, phê duyệt offer.
+8. Link riêng cho người phỏng vấn tự điền phiếu đánh giá (hiện HR nhập lại từ phiếu in).
+9. Đồng bộ lịch (Google / Microsoft) thay cho file `.ics`; gửi email thật từ hệ thống.

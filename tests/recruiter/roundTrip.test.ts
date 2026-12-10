@@ -67,3 +67,36 @@ describe("xuất Excel → nhập vào tài khoản khác", () => {
     b.close();
   });
 });
+
+describe("dữ liệu vòng 3 đi qua Excel", () => {
+  it("việc, vòng phỏng vấn, chi phí, đồng ý, thử việc, ẩn danh: tài khoản khác nhận đủ và báo cáo y hệt", async () => {
+    const a = await open("v3-a");
+    await a.saveSettings({ currentUserName: "Lan", probationDays: 45, retentionMonths: 24, signerName: "Ký" });
+    const c1 = await a.upsert("candidates", { id: "c1", fullName: "An", phone: "0911000111", jobId: "VT001", source: "TopCV", status: "Gửi offer", expectedSalary: "15-18 triệu", offerSalary: "16tr", consentStatus: "Đã đồng ý", consentDate: "2026-12-01" });
+    await a.upsert("candidates", { id: "c2", fullName: "Bình", phone: "0922000222", jobId: "VT001", source: "TopCV" });
+    await a.upsert("candidates", { id: "c1", status: "Đã nhận việc", startDate: "2026-12-01" });
+    await a.upsert("candidates", { id: "c1", status: "Qua thử việc" });
+    await a.upsert("interviews", { candidateId: "c1", date: "2026-11-20", time: "09:00", interviewers: ["Lan", "Minh"], status: "Đã PV", recommendation: "Đạt", scores: [{ criterion: "Giao tiếp", score: 5, note: "tốt" }] });
+    await a.upsert("tasks", { candidateId: "c2", title: "Gọi lại Bình", dueDate: "2026-12-12", dueTime: "09:30" });
+    await a.upsert("sourceCosts", { source: "TopCV", month: "2026-11", amount: 3_000_000, note: "Gói đăng tin" });
+    await a.anonymizePerson((await a.get("candidates", "c2"))!.personKey, "expired");
+    expect(c1.personKey).toBeTruthy();
+    const exported = await a.exportAll();
+
+    const { data, warnings } = await xlsxToDataset(await datasetToXlsx(exported));
+    expect(warnings).toEqual([]);
+    const b = await open("v3-b");
+    await b.importAll(data, "merge");
+    const imported = await b.exportAll();
+
+    for (const key of ["jobs", "candidates", "activities", "templates", "tasks", "interviews", "sourceCosts"] as const) {
+      expect(imported[key], key).toEqual(exported[key]);
+    }
+    expect({ ...imported.settings, currentUserName: "" }).toEqual({ ...exported.settings, currentUserName: "" });
+    expect(computeReport(imported, {}, TODAY)).toEqual(computeReport(exported, {}, TODAY));
+    // nội dung đã ẩn danh không quay lại qua file
+    expect(JSON.stringify(imported)).not.toContain("0922000222");
+    a.close();
+    b.close();
+  });
+});

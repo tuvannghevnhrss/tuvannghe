@@ -162,6 +162,23 @@ describe("giao diện", () => {
     s.close();
   });
 
+  it("việc hẹn gọi lại ngày mai hiện ở ô hôm nay / quá hạn khi sang ngày hôm sau", async () => {
+    const store = await createLocalStore({ userId });
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const iso = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
+    await store.upsert("tasks", { candidateId: "u1", title: "Gọi lại Trần An", dueDate: iso });
+    store.close();
+    vi.useFakeTimers({ toFake: ["Date"], now: tomorrow });
+    try {
+      mount(<RecruiterHomePage />);
+      const box = (await screen.findByText("Việc hôm nay / quá hạn")).parentElement!;
+      expect(await within(box).findByText("Gọi lại Trần An")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 20_000);
+
   it("trang Tổng quan: tạo việc tự do, ô hôm nay/quá hạn tick hoàn thành", async () => {
     mount(<RecruiterHomePage />);
     fireEvent.change(await screen.findByLabelText("Nội dung việc"), { target: { value: "Gửi hợp đồng" } });

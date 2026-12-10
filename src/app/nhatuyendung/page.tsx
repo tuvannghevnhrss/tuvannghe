@@ -18,7 +18,10 @@ const BENEFITS = [
   ["Sàng lọc CV nhanh hơn", "Đọc CV PDF/Word, để AI chấm mức phù hợp với mô tả công việc kèm dẫn chứng. Người quyết định vẫn là bạn."],
   ["Không sót ứng viên", "Theo dõi từng bước từ nhận CV đến đi làm, nhắc lịch phỏng vấn, offer sắp hết hạn, hồ sơ tồn đọng."],
   ["Nhắn tin nhất quán", "Mẫu thư mời phỏng vấn, offer, từ chối khéo tự điền tên và lịch hẹn, gửi qua Email hoặc Zalo của bạn."],
-  ["Biết nguồn nào hiệu quả", "Phễu tuyển dụng, tỷ lệ chuyển đổi theo nguồn, thời gian tuyển và tiến độ từng vị trí."],
+  ["Biết nguồn nào hiệu quả", "Phễu tuyển dụng, tỷ lệ chuyển đổi theo nguồn, người qua thử việc, chi phí trên mỗi người tuyển được và tiến độ từng vị trí."],
+  ["Kho ứng viên và phỏng vấn nhiều vòng", "Một người nhiều lần ứng tuyển, chấm lại CV cho vị trí khác, lịch phỏng vấn tuần, phiếu đánh giá và file mời họp."],
+  ["Nhập từ file và làm hàng loạt", "Nhập danh sách từ TopCV, VietnamWorks; chọn nhiều hồ sơ để đổi trạng thái, nhắn nhóm, hoàn tác."],
+  ["Thư offer và dữ liệu cá nhân", "Xuất thư mời nhận việc Word/PDF; theo dõi đồng ý xử lý dữ liệu, thời hạn lưu và ẩn danh hóa."],
 ];
 
 const STEPS = [

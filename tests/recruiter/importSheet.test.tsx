@@ -213,3 +213,41 @@ describe("giao diện nhập từ Excel", () => {
     await waitFor(() => expect(within(screen.getByRole("tabpanel", { hidden: true } as never) ?? document.body)).toBeTruthy()).catch(() => {});
   });
 });
+
+describe("file 50 dòng giả lập TopCV", () => {
+  const rows = Array.from({ length: 50 }, (_, i) => {
+    const n = i < 45 ? i : i - 40; // 5 dòng cuối trùng 5 dòng đầu
+    return `Ứng viên ${n};09${String(10000000 + n).padStart(8, "0")};uv${n}@example.com;Nhân viên kinh doanh;${String((n % 28) + 1).padStart(2, "0")}/11/2026;Ghi chú cột lạ ${i}`;
+  });
+  const fileA = ["Họ và tên;Số điện thoại;Email;Vị trí ứng tuyển;Ngày ứng tuyển;Cột không dùng", ...rows].join("\r\n");
+  // lần sau: cùng nguồn nhưng thứ tự cột khác và có thêm cột
+  const fileB = ["Cột không dùng;Email;Ngày ứng tuyển;Số điện thoại;Họ và tên;Vị trí ứng tuyển", "x;moi1@example.com;05/12/2026;0933000001;Người Mới 1;Nhân viên kinh doanh"].join("\r\n");
+
+  it("nhận 45 hồ sơ, bỏ 5 dòng trùng trong file; lần sau cùng nguồn tự áp dụng cách ghép đã nhớ dù thứ tự cột đổi", async () => {
+    const userId = crypto.randomUUID();
+    const s = await createLocalStore({ userId });
+    await s.saveSettings({ currentUserName: "Lan" });
+    s.close();
+    render(<RecruiterShell userId={userId}><CvAnalysisPage /></RecruiterShell>);
+    fireEvent.click(await screen.findByRole("tab", { name: "Nhập từ Excel" }));
+    const pick = (text: string, name: string) => fireEvent.change(screen.getByLabelText(/Chọn file/), { target: { files: [new File([text], name, { type: "text/csv" })] } });
+
+    pick(fileA, "TopCV_1.csv");
+    await screen.findByText("Xem trước");
+    expect(screen.getByText(/50 dòng:/).textContent).toContain("45 hợp lệ · 0 thiếu tên · 5 trùng");
+    fireEvent.change(screen.getByLabelText("Vị trí (JD) cho cả file *"), { target: { value: "VT001" } });
+    fireEvent.click(screen.getByRole("button", { name: "Nhập 45 hồ sơ" }));
+    await screen.findByText("Đã nhập 45 hồ sơ.");
+
+    pick(fileB, "TopCV_2.csv");
+    await screen.findByText("Xem trước");
+    // không phải ghép lại: cột đã được nhận đúng theo tên
+    expect((screen.getByLabelText("Họ tên *") as HTMLSelectElement).value).toBe("Họ và tên");
+    expect((screen.getByLabelText("SĐT") as HTMLSelectElement).value).toBe("Số điện thoại");
+    expect(screen.getByText(/1 dòng:/).textContent).toContain("1 hợp lệ");
+    const store = await createLocalStore({ userId });
+    expect((await store.getSettings()).importMappings["TopCV"]).toMatchObject({ fullName: "Họ và tên" });
+    expect((await store.list("candidates")).filter((c) => c.source === "TopCV")).toHaveLength(45);
+    store.close();
+  }, 30_000);
+});
