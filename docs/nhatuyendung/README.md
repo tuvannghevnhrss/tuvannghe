@@ -126,7 +126,7 @@ Kiểm thử: `pnpm test` (358 test), `pnpm exec tsc --noEmit`, `pnpm lint`, `pn
 
 ## Vòng 3 (khớp cách làm thực tế, báo cáo cho quản lý, tuân thủ)
 
-Kiểm thử: `pnpm test` (34 file, hơn 500 test), `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm build`. Kết quả và những mục chưa chạy được: `TEST_VONG3.md`.
+Kiểm thử: `pnpm test` (34 file, hơn 500 test; vòng 3.1: 44 file, 600 test), `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm build`. Kết quả và những mục chưa chạy được: `TEST_VONG3.md`.
 
 | Mục | Thay đổi |
 |---|---|
@@ -160,6 +160,24 @@ Kiểm thử: `pnpm test` (34 file, hơn 500 test), `pnpm exec tsc --noEmit`, `p
 - `JD`: `TieuChiPV` (sau `NgayMo`). `LichSu`: `DaAnDanh`.
 - `CaiDat`: `LuuNoiDungCV`, `SoNgayThuViec`, `SoThangLuuHoSo`, `MauThuOffer`, `NguoiKy`, `ChucVuNguoiKy`, `GhepCot` (JSON theo nguồn).
 - Bản HTML cũ không biết hai trạng thái thử việc mới: hồ sơ ở trạng thái đó sẽ bị đổi thành "Mới" khi mở bằng công cụ cũ.
+
+## Vòng 3.1 (sửa lỗi dữ liệu và hoàn thiện sau đánh giá vòng 3)
+
+Kiểm thử và bảng đỏ → xanh: `TEST_VONG3_1.md`.
+
+| Mục | Thay đổi |
+|---|---|
+| 1.1 | Hoàn tác thao tác hàng loạt **không xóa** dòng nhật ký mà đánh dấu `voided` (+ `voidedAt`; cột Excel `DaHuy`, `NgayHuy` ở `LichSu`) và ghi thêm dòng "Hoàn tác thao tác hàng loạt". Khi gộp, bản `voided` luôn thắng (như `redacted`). Mọi phép tính từ nhật ký (báo cáo, số ngày ở bước, tin đã gửi, nhắc việc, kho ứng viên, đếm "không nghe máy") bỏ qua dòng `voided` qua `liveActivities()` |
+| 1.2 | Ẩn danh hóa "dính": `enforceAnonymization()` (trong `privacy.ts`) được áp ở cuối `mergeDatasets` và khi nhập "Thay thế": hồ sơ đã ẩn danh ở **bất kỳ bên nào** thì kết quả bị xóa các trường cá nhân dù bản kia mới hơn, nhưng giữ thay đổi không phải thông tin cá nhân của bản mới hơn. Áp cả cho phỏng vấn, việc cần làm, nhật ký. Nội dung CV trong file sao lưu của người đã ẩn danh không được nhập lại (`cvTextsToImport`, nhận ra người qua mã hồ sơ nên không lưu số điện thoại cũ). Nhập "Thay thế" mặc định giữ ẩn danh; khôi phục cần tick và xác nhận hai lần (`importAll(data, mode, { restoreAnonymized })`) |
+| 1.3 | Nâng cấp IndexedDB: `blocking` (tab cũ đóng kết nối, lưu file liên kết lần cuối trong tối đa 2 giây, hiện banner Tải lại), `blocked` (tab mới hiện hướng dẫn rồi tự tiếp tục), `terminated`, quá 10 giây báo lỗi. Các bước nâng cấp xếp v1 → v8 tăng dần; thêm v9 chỉ cần thêm khối `if (oldVersion < 9)` cuối và tăng `DB_VERSION` |
+| 2.1 | Kho ứng viên phân trang 100 người/lần (`POOL_PAGE_SIZE`) |
+| 2.2 | Ngăn chi tiết ứng viên chia 5 tab, một nút "Lưu thay đổi", dấu chấm thay đổi chưa lưu |
+| 2.3 | `.ics`: UID riêng từng bản (`pv-<id>-uv@`, `pv-<id>-pv@`); bản người phỏng vấn `METHOD:PUBLISH` không `ORGANIZER`; link Google Calendar của người phỏng vấn không chứa thông tin cá nhân của ứng viên |
+| 2.4 | Nhãn "Tôi là" gọn; dữ liệu mẫu không tính vào nhắc sao lưu; 0 cảnh báo lint trong phân hệ |
+
+**Thay đổi dữ liệu:** `Activity` thêm `voided`, `voidedAt` (mặc định false / rỗng; file Excel cũ vẫn nhập được). Không có phiên bản IndexedDB mới (vẫn v8).
+
+**Quy tắc khi sửa hàm gộp / nhập:** mọi đường đưa dữ liệu vào (`importAll` chế độ gộp, `syncWithFile`, nhập Excel) đều đi qua `mergeDatasets`; đừng ghi thẳng bản ghi từ bên ngoài vào kho mà không qua nó, nếu không sẽ bỏ qua ẩn danh hóa và dòng đã hoàn tác.
 
 ### Nâng cấp IndexedDB (tự động; có test nâng cấp từng bước)
 
