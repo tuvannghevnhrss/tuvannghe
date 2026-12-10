@@ -92,7 +92,7 @@ Quy ước quan trọng:
 - [ ] Mở file xuất từ web bằng bản HTML đang dùng.
 - [ ] Chạy hai migration giới hạn lượt gọi trên database Supabase (xem mục Migration database).
 - [ ] Chạy phần "Cần người thật" trong `TEST_VONG3.md` (mở `.ics` trong Outlook/Google Calendar, mở thư offer `.docx` trong Word, in PDF, gọi AI thật cho soạn JD).
-- [ ] Rà trang `/privacy` để mô tả việc CV đi qua máy chủ và tới nhà cung cấp AI.
+- [x] Trang `/privacy` (mới, 10/12/2026) mô tả dữ liệu nằm ở đâu, CV đi qua máy chủ, việc gửi tới nhà cung cấp AI, thời hạn lưu và ẩn danh hóa; chỉ phạm vi phân hệ Nhà tuyển dụng. **Chủ site cần rà lại** (căn cứ pháp lý, thông tin liên hệ, và có cần chính sách chung cho toàn site) và cập nhật mỗi khi đổi cách xử lý dữ liệu (hằng `UPDATED` trong `src/app/privacy/page.tsx`).
 - [x] Xóa dữ liệu cá nhân: đã có ẩn danh hóa (vòng 3, mục 4.1). Còn việc người dùng tự xóa các file sao lưu cũ đã tải.
 
 ## Vòng 2 (sửa lỗi và hoàn thiện)

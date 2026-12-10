@@ -90,7 +90,7 @@ export default function RecruiterLandingPage() {
           {PRIVACY.map((item) => <li key={item}>{item}</li>)}
         </ul>
         <p className="mt-3 text-sm text-emerald-900">
-          Vì vậy, xóa dữ liệu trình duyệt hoặc đổi máy mà chưa sao lưu sẽ mất dữ liệu. Phiên bản này chưa đồng bộ giữa nhiều người.
+          Vì vậy, xóa dữ liệu trình duyệt hoặc đổi máy mà chưa sao lưu sẽ mất dữ liệu. Phiên bản này chưa đồng bộ giữa nhiều người. Chi tiết ở <Link href="/privacy" className="font-medium underline">trang quyền riêng tư</Link>.
         </p>
       </section>
 

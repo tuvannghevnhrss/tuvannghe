@@ -59,6 +59,7 @@ export default function GuidePage() {
       </Section>
 
       <Section title="AI và thông tin cá nhân">
+        <p>Mô tả đầy đủ dữ liệu nằm ở đâu và đi qua những nơi nào: <Link className={link} href="/privacy">trang quyền riêng tư</Link>.</p>
         <ul className="list-disc space-y-1 pl-5">
           <li><b>AI chỉ gợi ý</b> và có thể sai. Người quyết định là bạn; hãy đối chiếu với CV gốc.</li>
           <li>Giữ bật “Che SĐT, email, số CCCD, ngày sinh”. Họ tên và nội dung khác trong CV vẫn được gửi cho AI.</li>

@@ -50,7 +50,7 @@ Ngày: 10/12/2026 · Nhánh: `feature/nhatuyendung-round3` (tách từ `feature/
 - **Logo công ty** chỉ lưu trên máy này (không vào Excel, vì giới hạn ô 32.767 ký tự), và không bị file nhập ghi đè.
 - **Phân bổ chi phí** chia đều cho CV cùng nguồn nhận trong tháng; chưa có cách phân bổ khác (theo điểm AI, theo kết quả).
 - **Bản HTML cũ** không biết hai trạng thái thử việc mới.
-- **Chưa làm / ngoài phạm vi:** trang `/privacy` chưa cập nhật để mô tả việc CV đi qua máy chủ tới nhà cung cấp AI; dữ liệu mẫu chưa có nhiều lần ứng tuyển của cùng một người.
+- **Chưa làm / ngoài phạm vi:** trang `/privacy` đã được tạo (chưa có trước đó) nhưng chỉ nói về phân hệ Nhà tuyển dụng và cần chủ site rà lại về pháp lý; dữ liệu mẫu chưa có nhiều lần ứng tuyển của cùng một người.
 - Một test giao diện ở mục 1.3 từng chập chờn khi chạy cả bộ vì đọc danh sách việc từ dữ liệu hiển thị chưa kịp cập nhật; đã sửa để đọc từ kho khi ghi, và chạy lặp nhiều lần đều đạt.
 
 ## 5. Giới hạn của cách kiểm tra này
