@@ -1,7 +1,7 @@
 /** Gọi các API /api/nhatuyendung/* từ trình duyệt. */
-import type { AiResult } from "../schema";
+import type { AiResult, JdResult } from "../schema";
 import { keyOf, modelOf, type AiConfig } from "./config";
-import type { JobBrief } from "./prompts";
+import type { JdInput, JobBrief } from "./prompts";
 import { KEY_HEADER } from "./providers";
 
 export class ApiClientError extends Error {
@@ -46,6 +46,11 @@ function aiRequest(config: AiConfig, body: Record<string, unknown>): RequestInit
 
 export async function analyzeCv(config: AiConfig, jd: JobBrief, cvText: string): Promise<AiResult> {
   const { result } = await post<{ result: AiResult }>("/api/nhatuyendung/ai/analyze", aiRequest(config, { jd, cvText }));
+  return result;
+}
+
+export async function generateJd(config: AiConfig, input: JdInput): Promise<JdResult> {
+  const { result } = await post<{ result: JdResult }>("/api/nhatuyendung/ai/jd", aiRequest(config, { input }));
   return result;
 }
 

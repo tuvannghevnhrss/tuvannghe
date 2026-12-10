@@ -67,6 +67,7 @@ export default function GuidePage() {
           <li>“Ẩn hồ sơ” chỉ bỏ hồ sơ khỏi danh sách và báo cáo; thông tin vẫn còn trong trình duyệt và file sao lưu.</li>
           <li>Nội dung chữ của CV đã duyệt được giữ trong trình duyệt này để chấm lại cho vị trí khác (tắt hoặc xóa ở Cài đặt &amp; dữ liệu). Mặc định không có trong file sao lưu; chỉ có khi bạn tick “Kèm nội dung CV”.</li>
           <li>Đồng ý xử lý dữ liệu: ghi nhận trong hồ sơ (dùng mẫu tin “Xin đồng ý lưu hồ sơ”). Hồ sơ được giữ theo thời hạn đặt ở Cài đặt (mặc định 12 tháng kể từ lần hoạt động cuối). Quá hạn hoặc ứng viên từ chối thì hiện ở Cài đặt → Dữ liệu cá nhân: <b>gia hạn</b> (ghi lý do) hoặc <b>ẩn danh hóa</b>. Ẩn danh hóa xóa họ tên, SĐT, email, link CV, ghi chú và nội dung CV, <b>không hoàn tác được</b>; các số liệu báo cáo vẫn giữ. Sau đó hãy tải bản sao lưu mới và tự xóa các file sao lưu cũ đã tải.</li>
+          <li>Soạn JD: ở <App to="/vi-tri">Vị trí tuyển</App> bấm “Soạn JD bằng AI”, nhập vài dòng, xem bản nháp rồi “Dùng nội dung này”. Yêu cầu được tách BẮT BUỘC / ƯU TIÊN để AI chấm CV chuẩn hơn; tiêu chí phỏng vấn điền sẵn. Yêu cầu về giới tính, tuổi, ngoại hình, quê quán, hôn nhân, tôn giáo sẽ bị cảnh báo và không đưa vào JD.</li>
           <li>Hàng chờ Phân tích CV lưu nội dung chữ của CV trong trình duyệt này (không lưu file gốc, không có trong file sao lưu). Dùng máy chung: bấm “Xóa hàng chờ” và xóa API key trong Cài đặt sau khi dùng.</li>
         </ul>
       </Section>

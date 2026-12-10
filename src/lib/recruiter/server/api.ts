@@ -24,7 +24,7 @@ export class ApiError extends Error {
 
 export const invalidInput = (message = "Dữ liệu gửi lên không hợp lệ.") => new ApiError(400, "INVALID_INPUT", message);
 
-type Bucket = "extract" | "analyze" | "rewrite" | "test";
+type Bucket = "extract" | "analyze" | "rewrite" | "jd" | "test";
 type Window = "hour" | "day";
 
 /** Số lượt tối đa mỗi người dùng theo giờ và theo ngày (ngày tính theo giờ Việt Nam). */
@@ -32,6 +32,7 @@ export const RATE_LIMITS: Record<Bucket, Partial<Record<Window, number>>> = {
   extract: { hour: 200, day: 500 },
   analyze: { hour: 60, day: 300 },
   rewrite: { hour: 60 },
+  jd: { hour: 30 },
   test: { hour: 20 },
 };
 

@@ -10,6 +10,37 @@ export function buildRewritePrompt(body: string): string {
 ${body}`;
 }
 
+export type JdInput = { title: string; department: string; level: string; brief: string; location: string; salary: string };
+
+/** Nhờ AI soạn JD từ vài dòng mô tả. Trả về JSON; tách rõ BẮT BUỘC / ƯU TIÊN và cảnh báo yêu cầu phân biệt đối xử. */
+export function buildJdPrompt(input: JdInput): string {
+  const line = (label: string, value: string) => (value.trim() ? `- ${label}: ${value.trim()}\n` : "");
+  return `Bạn là chuyên viên tuyển dụng giàu kinh nghiệm tại Việt Nam. Hãy soạn bản mô tả công việc (JD) từ thông tin dưới đây.
+
+QUY TẮC:
+- Viết tiếng Việt, rõ ràng, cụ thể, không sáo rỗng. Không bịa thông tin về công ty, mức lương hay quyền lợi mà người dùng không cung cấp (quyền lợi chỉ ghi khi người dùng nêu, hoặc là quyền lợi bắt buộc theo luật như BHXH; nếu không có thì để mảng rỗng).
+- Tách riêng yêu cầu BẮT BUỘC (thiếu là không thể làm việc, 3-6 ý) và ƯU TIÊN (có thì tốt hơn). Mỗi ý ngắn, kiểm chứng được qua CV hoặc phỏng vấn.
+- TUYỆT ĐỐI KHÔNG đưa vào JD yêu cầu phân biệt đối xử: giới tính, độ tuổi, ngoại hình / chiều cao / cân nặng, quê quán / hộ khẩu / vùng miền, tình trạng hôn nhân / con cái / thai sản, tôn giáo. Nếu mô tả của người dùng có yêu cầu như vậy: bỏ qua yêu cầu đó khi viết JD và ghi một câu cảnh báo (nêu rõ yêu cầu nào, vì sao không nên dùng, thay bằng gì) vào "warnings". Không có thì "warnings" là mảng rỗng.
+- "interview_criteria": 4-8 tiêu chí ngắn để chấm phỏng vấn, bám theo yêu cầu bắt buộc.
+
+CHỈ trả về MỘT khối JSON hợp lệ, không thêm chữ nào khác, đúng cấu trúc:
+{
+ "title": "",
+ "summary": "2-3 câu giới thiệu vị trí",
+ "responsibilities": ["", ""],
+ "requirements_required": ["", ""],
+ "requirements_preferred": ["", ""],
+ "benefits": [],
+ "interview_criteria": ["", ""],
+ "warnings": []
+}
+
+=== THÔNG TIN ===
+${line("Vị trí", input.title)}${line("Phòng ban", input.department)}${line("Cấp bậc", input.level)}${line("Địa điểm làm việc", input.location)}${line("Mức lương (nếu có)", input.salary)}
+Mô tả ngắn của người dùng:
+${input.brief.trim().slice(0, 3_000)}`;
+}
+
 export function buildAnalyzePrompt(jd: JobBrief, cv: string): string {
   return `Bạn là chuyên viên tuyển dụng giàu kinh nghiệm. Hãy đánh giá mức độ phù hợp của CV với mô tả công việc (JD) dưới đây.
 

@@ -56,6 +56,8 @@ export const AI_LIMITS = {
   cvTextMaxChars: 30_000,
   jdMaxChars: 10_000,
   messageMaxChars: 5_000,
+  /** Mô tả ngắn người dùng nhập khi nhờ AI soạn JD. */
+  jdBriefMaxChars: 3_000,
   /** Phần CV thực sự đưa vào prompt (như bản HTML). */
   promptCvChars: 15_000,
 } as const;

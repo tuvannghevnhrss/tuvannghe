@@ -173,6 +173,19 @@ const aiList = z.preprocess(
   z.array(z.string()),
 );
 
+/** Kết quả AI soạn JD. Mọi danh sách mặc định rỗng; chỉ bắt buộc có tên vị trí. */
+export const jdResultSchema = z.object({
+  title: aiText,
+  summary: aiText,
+  responsibilities: aiList,
+  requirements_required: aiList,
+  requirements_preferred: aiList,
+  benefits: aiList,
+  interview_criteria: aiList,
+  warnings: aiList,
+});
+export type JdResult = z.infer<typeof jdResultSchema>;
+
 export const aiResultSchema = z
   .object({
     ho_ten: aiText,

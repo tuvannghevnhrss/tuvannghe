@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { DateInput } from "@/components/recruiter/DateInput";
 import Modal from "@/components/recruiter/Modal";
+import JdAssistant from "@/components/recruiter/JdAssistant";
 import { Button, Card, Field, inputClass, useToast } from "@/components/recruiter/ui";
 import { JOB_STATUSES } from "@/lib/recruiter/constants";
 import { formatDate, toIsoDate } from "@/lib/recruiter/dates";
@@ -29,6 +30,7 @@ export default function JobsPage() {
   const { data } = useRecruiterData();
   const [form, setForm] = useState<JobForm>(emptyForm);
   const [reopening, setReopening] = useState<Job | null>(null);
+  const [assistant, setAssistant] = useState(false);
 
   const set = <K extends keyof JobForm>(key: K, value: JobForm[K]) => setForm((f) => ({ ...f, [key]: value }));
   const countOf = (jobId: string) => data?.candidates.filter((c) => c.jobId === jobId).length ?? 0;
@@ -37,6 +39,14 @@ export default function JobsPage() {
     const { id, title, department, headcount, deadline, openedAt, status, description, requirements } = job;
     setForm({ id, title, department, headcount, deadline, openedAt, status, description, requirements, criteriaText: job.interviewCriteria.join("\n") });
     document.getElementById("job-form")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  /** Điền kết quả AI vào form (giữ nguyên các ô không liên quan như số lượng, hạn tuyển); người dùng xem lại rồi mới bấm Lưu. */
+  function useJd(fields: { title: string; department: string; description: string; requirements: string; criteriaText: string }) {
+    setForm((f) => ({ ...f, title: fields.title || f.title, department: fields.department || f.department, description: fields.description, requirements: fields.requirements, criteriaText: fields.criteriaText }));
+    setAssistant(false);
+    toast("Đã điền vào biểu mẫu. Hãy đọc lại và bấm Lưu vị trí.");
+    setTimeout(() => document.getElementById("job-form")?.scrollIntoView?.({ behavior: "smooth" }), 0);
   }
 
   async function submit(e: FormEvent) {
@@ -109,7 +119,14 @@ export default function JobsPage() {
         )}
       </Card>
 
+      {assistant && <JdAssistant onUse={useJd} onClose={() => setAssistant(false)} />}
+
       <Card title={form.id ? "Sửa vị trí" : "Thêm vị trí mới"}>
+        {!assistant && (
+          <div className="mb-3">
+            <Button onClick={() => setAssistant(true)}>Soạn JD bằng AI</Button>
+          </div>
+        )}
         <form id="job-form" onSubmit={submit} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <Field label="Tên vị trí *" className="xl:col-span-2">

@@ -1,5 +1,5 @@
 /** Tách JSON khỏi câu trả lời của AI rồi kiểm tra bằng zod. */
-import { aiResultSchema, type AiResult } from "../schema";
+import { aiResultSchema, jdResultSchema, type AiResult, type JdResult } from "../schema";
 
 export class AiResultError extends Error {}
 
@@ -27,6 +27,17 @@ const REQUIRED = [
   ["diem_phu_hop", "điểm phù hợp"],
   ["tom_tat", "tóm tắt"],
 ] as const;
+
+export function parseJdResult(text: string): JdResult {
+  const raw = extractJson(text);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new AiResultError(BAD_JSON);
+  const parsed = jdResultSchema.safeParse(raw);
+  if (!parsed.success) throw new AiResultError(BAD_JSON);
+  const jd = parsed.data;
+  if (!jd.title.trim()) throw new AiResultError("Kết quả thiếu tên vị trí (title).");
+  if (!jd.requirements_required.length && !jd.summary.trim()) throw new AiResultError("Kết quả không có nội dung JD (thiếu yêu cầu bắt buộc và tóm tắt).");
+  return jd;
+}
 
 export function parseAiResult(text: string): AiResult {
   const raw = extractJson(text);
