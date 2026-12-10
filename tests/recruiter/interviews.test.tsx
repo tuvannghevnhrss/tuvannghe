@@ -174,7 +174,7 @@ describe("file .ics", () => {
     const expected = [
       "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//tuvannghe.com//Nha tuyen dung//VI", "CALSCALE:GREGORIAN", "METHOD:REQUEST",
       "BEGIN:VTIMEZONE", "TZID:Asia/Ho_Chi_Minh", "BEGIN:STANDARD", "DTSTART:19700101T000000", "TZOFFSETFROM:+0700", "TZOFFSETTO:+0700", "TZNAME:+07", "END:STANDARD", "END:VTIMEZONE",
-      "BEGIN:VEVENT", "UID:pv-i1@tuvannghe.com", "DTSTAMP:20261210T010203Z",
+      "BEGIN:VEVENT", "UID:pv-i1-uv@tuvannghe.com", "DTSTAMP:20261210T010203Z",
       "DTSTART;TZID=Asia/Ho_Chi_Minh:20261214T093000", "DTEND;TZID=Asia/Ho_Chi_Minh:20261214T101500",
       "SEQUENCE:1", "STATUS:CONFIRMED", "SUMMARY:Phỏng vấn Kinh doanh — ABC",
       "LOCATION:Tầng 5\\, 12 Lê Lợi\\, Quận 1\\; phòng họp A",
@@ -202,6 +202,10 @@ describe("file .ics", () => {
 
   it("bản người phỏng vấn kèm CV và câu hỏi gợi ý, vẫn không có điểm / nhận xét", () => {
     const text = unfold(buildIcs({ ...base, audience: "interviewer" })!);
+    expect(text).toContain("UID:pv-i1-pv@tuvannghe.com");
+    expect(text).toContain("METHOD:PUBLISH");
+    expect(text).not.toContain("METHOD:REQUEST");
+    expect(text).not.toContain("ORGANIZER");
     expect(text).toContain("SUMMARY:PV vòng 2: Nguyễn An (Kinh doanh)");
     expect(text).toContain("CV: https://drive.example/cv");
     expect(text).toContain("Kể về deal lớn nhất");
@@ -219,6 +223,49 @@ describe("file .ics", () => {
     expect(cancelled).toContain("STATUS:CANCELLED");
     expect(cancelled).toContain("SEQUENCE:3");
     expect(buildIcs({ ...base, interview: iv("i4", { date: "" }), audience: "candidate" })).toBeNull();
+  });
+
+  it("hai bản có UID khác nhau (vào cùng một lịch thành hai sự kiện); bản ứng viên giữ REQUEST + ORGANIZER + ATTENDEE", () => {
+    const uv = unfold(buildIcs({ ...base, audience: "candidate" })!);
+    const pv = unfold(buildIcs({ ...base, audience: "interviewer" })!);
+    const uid = (t: string) => t.match(/UID:(\S+)/)![1];
+    expect(uid(uv)).toBe("pv-i1-uv@tuvannghe.com");
+    expect(uid(pv)).toBe("pv-i1-pv@tuvannghe.com");
+    expect(uid(uv)).not.toBe(uid(pv));
+    expect(uv).toContain("METHOD:REQUEST");
+    expect(uv).toContain("ORGANIZER;CN=ABC:mailto:hr@abc.vn");
+    expect(uv).toContain("ATTENDEE;CN=Nguyễn An;RSVP=TRUE:mailto:an@x.vn");
+    // SEQUENCE giống nhau (cùng lịch), mỗi bản tự tăng khi đổi lịch
+    expect(uv).toContain("SEQUENCE:1");
+    expect(pv).toContain("SEQUENCE:1");
+  });
+
+  it("hủy: cả hai bản đều METHOD:CANCEL và STATUS:CANCELLED, giữ UID riêng", () => {
+    const cancelled = { ...base, interview: iv("i1", { status: "Hủy", sequence: 4 }) };
+    for (const [audience, suffix] of [["candidate", "uv"], ["interviewer", "pv"]] as const) {
+      const t = unfold(buildIcs({ ...cancelled, audience })!);
+      expect(t).toContain("METHOD:CANCEL");
+      expect(t).toContain("STATUS:CANCELLED");
+      expect(t).toContain("SEQUENCE:4");
+      expect(t).toContain(`UID:pv-i1-${suffix}@tuvannghe.com`);
+    }
+  });
+
+  it("link Google Calendar của người phỏng vấn không chứa SĐT, email, tóm tắt AI, câu hỏi gợi ý hay link CV", () => {
+    const url = googleCalendarUrl({ ...base, audience: "interviewer" })!;
+    const text = decodeURIComponent(url.replace(/\+/g, " "));
+    for (const secret of ["0911000111", "an@x.vn", "Có 3 năm B2B", "Kể về deal lớn nhất", "drive.example"]) expect(text).not.toContain(secret);
+    expect(text).toContain("Ứng viên: Nguyễn An");
+    expect(text).toContain("Vị trí: Kinh doanh");
+    expect(text).toContain("Vòng 2 (Chuyên môn)");
+    expect(text).toContain("Tầng 5, 12 Lê Lợi");
+    // nhưng đầy đủ chi tiết vẫn có trong file .ics
+    expect(unfold(buildIcs({ ...base, audience: "interviewer" })!)).toContain("Kể về deal lớn nhất");
+  });
+
+  it("link họp online có trong mô tả link Google Calendar", () => {
+    const url = googleCalendarUrl({ ...base, interview: iv("i2", { place: "https://meet.example/abc" }), audience: "interviewer" })!;
+    expect(new URL(url).searchParams.get("details")).toContain("Link họp: https://meet.example/abc");
   });
 
   it("giờ kết thúc qua nửa đêm sang ngày sau; chưa có giờ → 9:00; link Google Calendar", () => {

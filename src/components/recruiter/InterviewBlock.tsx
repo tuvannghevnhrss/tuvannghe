@@ -174,7 +174,7 @@ export default function InterviewBlock({ candidate, data }: { candidate: Candida
                   <>
                     <Button size="sm" onClick={() => ics(i, "candidate")}>Lời mời (.ics) cho ứng viên</Button>
                     <Button size="sm" onClick={() => ics(i, "interviewer")}>Lời mời (.ics) cho người PV</Button>
-                    <Button size="sm" onClick={() => google(i)}>Thêm vào Google Calendar</Button>
+                    <Button size="sm" onClick={() => google(i)} title="Chỉ gồm vị trí, vòng, tên ứng viên, địa điểm. Chi tiết ứng viên (liên hệ, CV, câu hỏi) có trong file .ics.">Thêm vào Google Calendar</Button>
                   </>
                 )}
                 {i.status === "Hủy" && <Button size="sm" onClick={() => ics(i, "candidate")}>Thư hủy (.ics)</Button>}
@@ -184,6 +184,12 @@ export default function InterviewBlock({ candidate, data }: { candidate: Candida
           );
         })}
       </ul>
+
+      {list.some(isLive) && (
+        <p className="text-xs text-slate-500">
+          Link Google Calendar chỉ gồm vị trí, vòng, tên ứng viên và địa điểm. Chi tiết ứng viên (liên hệ, CV, câu hỏi gợi ý) có trong file .ics dành cho người phỏng vấn.
+        </p>
+      )}
 
       {form && (
         <div className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-3">

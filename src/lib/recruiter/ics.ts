@@ -67,6 +67,13 @@ type Input = {
   now?: Date;
 };
 
+/** Mô tả đưa vào đường link Google Calendar của người phỏng vấn: KHÔNG có SĐT, email, tóm tắt AI hay câu hỏi gợi ý (thông tin cá nhân không nằm trong URL). */
+function linkDetails({ interview: i, candidate: c, job }: Input): string {
+  const lines = [`Vị trí: ${job?.title || c.jobTitle}`, `Vòng ${i.round} (${i.kind})`, `Ứng viên: ${c.fullName}`];
+  if (i.place) lines.push(isUrl(i.place) ? `Link họp: ${i.place.trim()}` : `Địa điểm: ${i.place}`);
+  return lines.join("\n");
+}
+
 function details({ interview: i, candidate: c, job, settings, audience }: Input): string {
   const title = job?.title || c.jobTitle;
   const lines = [`Vị trí: ${title}`, `Vòng ${i.round} (${i.kind})`];
@@ -103,7 +110,8 @@ export function buildIcs(input: Input): string | null {
     "VERSION:2.0",
     "PRODID:-//tuvannghe.com//Nha tuyen dung//VI",
     "CALSCALE:GREGORIAN",
-    `METHOD:${cancelled ? "CANCEL" : "REQUEST"}`,
+    // ứng viên được mời (REQUEST); người phỏng vấn chỉ nhận bản thông tin để lưu vào lịch (PUBLISH), không ai là người tổ chức
+    `METHOD:${cancelled ? "CANCEL" : audience === "candidate" ? "REQUEST" : "PUBLISH"}`,
     "BEGIN:VTIMEZONE",
     `TZID:${TIMEZONE}`,
     "BEGIN:STANDARD",
@@ -114,7 +122,8 @@ export function buildIcs(input: Input): string | null {
     "END:STANDARD",
     "END:VTIMEZONE",
     "BEGIN:VEVENT",
-    `UID:pv-${i.id}@tuvannghe.com`,
+    // mỗi bản một UID riêng để hai bản vào cùng một lịch thành hai sự kiện, không đè nhau
+    `UID:pv-${i.id}-${audience === "candidate" ? "uv" : "pv"}@tuvannghe.com`,
     `DTSTAMP:${utcStamp(input.now ?? new Date())}`,
     `DTSTART;TZID=${TIMEZONE}:${range.start}`,
     `DTEND;TZID=${TIMEZONE}:${range.end}`,
@@ -125,7 +134,7 @@ export function buildIcs(input: Input): string | null {
   if (i.place.trim()) lines.push(`LOCATION:${escapeText(i.place.trim())}`);
   if (isUrl(i.place)) lines.push(`URL:${i.place.trim()}`);
   lines.push(`DESCRIPTION:${escapeText(details(input))}`);
-  if (settings.contactEmail.trim()) lines.push(`ORGANIZER;CN=${escapeText(company || "Tuyển dụng").replace(/[":]/g, "")}:mailto:${settings.contactEmail.trim()}`);
+  if (audience === "candidate" && settings.contactEmail.trim()) lines.push(`ORGANIZER;CN=${escapeText(company || "Tuyển dụng").replace(/[":]/g, "")}:mailto:${settings.contactEmail.trim()}`);
   if (audience === "candidate" && c.email.trim()) lines.push(`ATTENDEE;CN=${escapeText(c.fullName).replace(/[":]/g, "")};RSVP=TRUE:mailto:${c.email.trim()}`);
   lines.push("END:VEVENT", "END:VCALENDAR");
   return lines.map(foldLine).join(CRLF) + CRLF;
@@ -142,7 +151,7 @@ export function googleCalendarUrl({ interview: i, candidate: c, job, settings, a
     text,
     dates: `${range.start}/${range.end}`,
     ctz: TIMEZONE,
-    details: details({ interview: i, candidate: c, job, settings, audience }),
+    details: audience === "interviewer" ? linkDetails({ interview: i, candidate: c, job, settings, audience }) : details({ interview: i, candidate: c, job, settings, audience }),
     location: i.place.trim(),
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
