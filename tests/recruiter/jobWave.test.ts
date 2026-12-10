@@ -89,7 +89,8 @@ describe("lưu trữ", () => {
         db.createObjectStore("kv");
       },
     });
-    const { openedAt: _omit, ...legacyJob } = job("J", { title: "Cũ", updatedAt: "2026-11-20 08:00:00" });
+    const legacyJob: Record<string, unknown> = { ...job("J", { title: "Cũ", updatedAt: "2026-11-20 08:00:00" }) };
+    delete legacyJob.openedAt;
     await v1.put("jobs", legacyJob);
     await v1.put("candidates", candidate("a", { jobId: "J", receivedDate: "2026-10-03" }));
     await v1.put("kv", dataset().settings, "settings");

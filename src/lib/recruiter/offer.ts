@@ -1,5 +1,4 @@
 /** Thư mời nhận việc (offer): điền biến, xuất Word (.docx) và trang in A4. Không lưu file, chỉ tạo tại trình duyệt. */
-import { formatDate } from "./dates";
 import { missingFields } from "./messaging";
 import { buildMessageVars, fillTemplate } from "./templates";
 import type { Candidate, Job, Settings } from "./types";

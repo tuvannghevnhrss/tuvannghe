@@ -85,7 +85,8 @@ export function overduePersons(data: Pick<Dataset, "candidates" | "activities">,
  * GIỮ vị trí, nguồn, người phụ trách, trạng thái, ngày, điểm, lý do loại và mức lương để báo cáo không đổi số liệu.
  */
 export function anonymizeCandidate(c: Candidate, anonKey: string, stamp: string): Candidate {
-  const { extra: _extra, ...rest } = c;
+  const rest: Candidate = { ...c };
+  delete rest.extra;
   return {
     ...rest,
     fullName: anonLabel(c.id),
@@ -115,12 +116,14 @@ export const redactActivity = (a: Activity): Activity => ({ ...a, content: "", r
 
 /** Bỏ câu trả lời / nhận xét phỏng vấn; giữ điểm số, kết luận và lịch. */
 export function anonymizeInterview(i: Interview, stamp: string): Interview {
-  const { extra: _extra, ...rest } = i;
+  const rest: Interview = { ...i };
+  delete rest.extra;
   return { ...rest, comment: "", scores: i.scores.map((s) => ({ ...s, note: "" })), updatedAt: stamp };
 }
 
 export function anonymizeTask(t: Task, stamp: string): Task {
-  const { extra: _extra, ...rest } = t;
+  const rest: Task = { ...t };
+  delete rest.extra;
   return { ...rest, title: "Việc của hồ sơ ẩn danh", updatedAt: stamp };
 }
 

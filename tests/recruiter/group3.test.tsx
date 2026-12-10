@@ -247,7 +247,9 @@ describe("kho dữ liệu", () => {
     });
     await v6.put("kv", dataset().settings, "settings");
     await v6.put("kv", { createdAt: "x", lastBackupAt: "", lastChangeAt: "", settingsDirty: false, pristine: false }, "meta");
-    const { expectedSalaryValue: _a, offerSalaryValue: _b, ...old } = candidate("c1", { offerSalary: "15tr", expectedSalary: "12 triệu" });
+    const old: Record<string, unknown> = { ...candidate("c1", { offerSalary: "15tr", expectedSalary: "12 triệu" }) };
+    delete old.expectedSalaryValue;
+    delete old.offerSalaryValue;
     await v6.put("candidates", old);
     v6.close();
     const store = await createLocalStore({ userId });

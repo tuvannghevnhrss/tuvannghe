@@ -93,7 +93,8 @@ describe("localStore: khóa người", () => {
     });
     await v3.put("kv", dataset().settings, "settings");
     await v3.put("kv", { createdAt: "x", lastBackupAt: "", lastChangeAt: "", settingsDirty: false, pristine: false }, "meta");
-    const { personKey: _drop, ...old } = candidate("c1", { phone: "0911 111 111" });
+    const old: Record<string, unknown> = { ...candidate("c1", { phone: "0911 111 111" }) };
+    delete old.personKey;
     await v3.put("candidates", old);
     v3.close();
 

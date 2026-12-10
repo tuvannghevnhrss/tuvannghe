@@ -43,18 +43,47 @@ const SCHEMAS = { jobs: jobSchema, candidates: candidateSchema, templates: templ
 
 export const databaseName = (userId: string) => `tvn-recruiter-${userId}`;
 
+/** Phiên bản CSDL hiện tại. Tăng khi thêm khối nâng cấp mới trong createLocalStore. */
+export const DB_VERSION = 8;
+/** Thời gian tối đa chờ tab / lớp khác (vd lưu file liên kết lần cuối) trước khi đóng kết nối để nhường nâng cấp. */
+const BLOCKING_GRACE_MS = 2000;
+
 export type LocalStoreOptions = {
   userId: string;
+  /** Chỉ dùng cho test: mở với phiên bản khác để mô phỏng bản mới hơn. */
+  version?: number;
+  /** Đang chờ vì tab khác (bản cũ) còn giữ kết nối. Tự tiếp tục khi tab đó đóng. */
+  onBlocked?: () => void;
+  /** Trình duyệt đã đóng kết nối ngoài ý muốn. */
+  onTerminated?: () => void;
   /** Cho phép test cố định thời gian. */
   now?: () => Date;
 };
 
-export async function createLocalStore({ userId, now = () => new Date() }: LocalStoreOptions): Promise<RecruiterStore> {
+export async function createLocalStore(options: LocalStoreOptions): Promise<RecruiterStore> {
+  const { userId, now = () => new Date() } = options;
   if (!userId) throw new Error("Thiếu user id");
   const name = databaseName(userId);
 
-  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 8, {
+  const blockingHandlers = new Set<() => void | Promise<void>>();
+  let closed = false;
+  let channel: BroadcastChannel | null = null;
+
+  /** Tab khác cần nâng cấp CSDL: cho các bên (banner, tự lưu file liên kết) tối đa vài giây rồi đóng kết nối để tab mới không bị treo. */
+  async function releaseForUpgrade() {
+    await Promise.race([
+      Promise.allSettled([...blockingHandlers].map((handler) => handler())),
+      new Promise((resolve) => setTimeout(resolve, BLOCKING_GRACE_MS)),
+    ]);
+    closed = true;
+    channel?.close();
+    db.close();
+  }
+
+  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, options.version ?? DB_VERSION, {
+    // Các bước nâng cấp xếp theo thứ tự phiên bản tăng dần; thêm bản mới thì thêm một khối `if (oldVersion < N)` ở cuối.
     async upgrade(database, oldVersion, _newVersion, transaction) {
+      // v1: các kho ban đầu
       if (oldVersion < 1) {
         database.createObjectStore("jobs", { keyPath: "id" });
         database.createObjectStore("candidates", { keyPath: "id" });
@@ -71,11 +100,24 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       }
       // v3: hàng chờ phân tích CV
       if (oldVersion < 3) database.createObjectStore("cvQueue", { keyPath: "id" });
-      // v8: thêm mẫu tin "Xin đồng ý lưu hồ sơ" cho người đã dùng từ trước
-      if (oldVersion >= 1 && oldVersion < 8) {
-        const store = transaction.objectStore("templates");
-        for (const t of defaultTemplates().filter((x) => x.name.startsWith("Xin đồng ý"))) {
-          if (!(await store.get(t.id))) await store.put(t);
+      // v4: kho ứng viên — khóa người cho hồ sơ cũ và kho nội dung CV
+      if (oldVersion < 4) {
+        database.createObjectStore("cvTexts", { keyPath: "personKey" });
+        if (oldVersion >= 1) {
+          const candidates = await transaction.objectStore("candidates").getAll();
+          const keyed = withPersonKeys(candidates);
+          await Promise.all(keyed.filter((c, i) => c !== candidates[i]).map((c) => transaction.objectStore("candidates").put(c)));
+        }
+      }
+      // v5: việc cần làm / nhắc gọi lại
+      if (oldVersion < 5) database.createObjectStore("tasks", { keyPath: "id" });
+      // v6: phỏng vấn nhiều vòng; hồ sơ cũ có ngày PV được tạo thành vòng 1
+      if (oldVersion < 6) {
+        database.createObjectStore("interviews", { keyPath: "id" }).createIndex("byCandidate", "candidateId");
+        if (oldVersion >= 1) {
+          const candidates = await transaction.objectStore("candidates").getAll();
+          const filled = fillInterviews({ interviews: [], candidates } as unknown as Dataset);
+          for (const interview of filled.interviews) await transaction.objectStore("interviews").put(interview);
         }
       }
       // v7: chi phí tuyển dụng theo nguồn; điền số tiền lương tách từ chuỗi cho hồ sơ cũ
@@ -93,26 +135,26 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
           }
         }
       }
-      // v6: phỏng vấn nhiều vòng; hồ sơ cũ có ngày PV được tạo thành vòng 1
-      if (oldVersion < 6) {
-        database.createObjectStore("interviews", { keyPath: "id" }).createIndex("byCandidate", "candidateId");
-        if (oldVersion >= 1) {
-          const candidates = await transaction.objectStore("candidates").getAll();
-          const filled = fillInterviews({ interviews: [], candidates } as unknown as Dataset);
-          for (const interview of filled.interviews) await transaction.objectStore("interviews").put(interview);
+      // v8: thêm mẫu tin "Xin đồng ý lưu hồ sơ" cho người đã dùng từ trước
+      if (oldVersion >= 1 && oldVersion < 8) {
+        const store = transaction.objectStore("templates");
+        for (const t of defaultTemplates().filter((x) => x.name.startsWith("Xin đồng ý"))) {
+          if (!(await store.get(t.id))) await store.put(t);
         }
       }
-      // v5: việc cần làm / nhắc gọi lại
-      if (oldVersion < 5) database.createObjectStore("tasks", { keyPath: "id" });
-      // v4: kho ứng viên — khóa người cho hồ sơ cũ và kho nội dung CV
-      if (oldVersion < 4) {
-        database.createObjectStore("cvTexts", { keyPath: "personKey" });
-        if (oldVersion >= 1) {
-          const candidates = await transaction.objectStore("candidates").getAll();
-          const keyed = withPersonKeys(candidates);
-          await Promise.all(keyed.filter((c, i) => c !== candidates[i]).map((c) => transaction.objectStore("candidates").put(c)));
-        }
-      }
+    },
+    // tab khác đang chờ nâng cấp mà tab này còn giữ kết nối: nhường để không treo
+    blocking() {
+      void releaseForUpgrade();
+    },
+    // tab này đang chờ vì còn tab cũ giữ kết nối
+    blocked() {
+      options.onBlocked?.();
+    },
+    // trình duyệt tự đóng kết nối (hết dung lượng, người dùng xóa dữ liệu…)
+    terminated() {
+      closed = true;
+      options.onTerminated?.();
     },
   });
 
@@ -121,7 +163,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
   const newId = () => crypto.randomUUID();
 
   const listeners = new Set<() => void>();
-  const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(name);
+  channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(name);
   const emit = () => listeners.forEach((l) => l());
   if (channel) channel.onmessage = emit;
 
@@ -636,8 +678,16 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       return () => listeners.delete(listener);
     },
 
+    onBlocking(handler) {
+      blockingHandlers.add(handler);
+      return () => blockingHandlers.delete(handler);
+    },
+
     close() {
       listeners.clear();
+      blockingHandlers.clear();
+      if (closed) return;
+      closed = true;
       channel?.close();
       db.close();
     },

@@ -36,34 +36,96 @@ const NAV = [
   { href: `${BASE}/huong-dan`, label: "Hướng dẫn" },
 ];
 
-export default function RecruiterShell({ userId, children }: { userId: string; children: ReactNode }) {
+/** Mở CSDL quá lâu (không phải do tab khác giữ kết nối) thì báo lỗi thay vì quay vô hạn. */
+export const OPEN_TIMEOUT_MS = 10_000;
+
+function Notice({ title, children, tone = "info" }: { title: string; children: ReactNode; tone?: "info" | "error" }) {
+  return (
+    <div role="alert" className={`mx-auto my-16 max-w-xl rounded-xl border px-5 py-6 text-center text-sm ${tone === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+      <p className="font-semibold">{title}</p>
+      <p className="mt-2">{children}</p>
+      <button type="button" onClick={() => window.location.reload()} className="mt-4 rounded-lg border border-current bg-white px-4 py-2 font-medium">
+        Tải lại
+      </button>
+    </div>
+  );
+}
+
+export default function RecruiterShell({ userId, children, openTimeoutMs = OPEN_TIMEOUT_MS }: { userId: string; children: ReactNode; openTimeoutMs?: number }) {
   const [store, setStore] = useState<RecruiterStore | null>(null);
   const [failed, setFailed] = useState(false);
+  // tab khác đang giữ kết nối bản cũ (đang chờ), hoặc tab khác đã có bản mới hơn (phải nhường)
+  const [waitingOtherTab, setWaitingOtherTab] = useState(false);
+  const [supersededBy, setSupersededBy] = useState(false);
+  const [terminated, setTerminated] = useState(false);
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     let alive = true;
     let opened: RecruiterStore | null = null;
-    createLocalStore({ userId })
+    const timer = setTimeout(() => alive && setSlow(true), openTimeoutMs);
+    createLocalStore({
+      userId,
+      onBlocked: () => alive && setWaitingOtherTab(true),
+      onTerminated: () => alive && setTerminated(true),
+    })
       .then((s) => {
+        clearTimeout(timer);
         if (!alive) return s.close();
         opened = s;
+        setWaitingOtherTab(false);
+        setSlow(false);
+        s.onBlocking(() => setSupersededBy(true));
         setStore(s);
         // xin trình duyệt không tự xóa dữ liệu khi thiếu dung lượng
         void navigator.storage?.persist?.().catch(() => false);
       })
-      .catch(() => alive && setFailed(true));
+      .catch(() => {
+        clearTimeout(timer);
+        if (alive) setFailed(true);
+      });
     return () => {
       alive = false;
+      clearTimeout(timer);
       opened?.close();
       setStore(null);
     };
-  }, [userId]);
+  }, [userId, openTimeoutMs]);
+
+  if (supersededBy) {
+    return (
+      <Notice title="Đã có phiên bản mới của Nhà tuyển dụng ở tab khác">
+        Hãy tải lại trang này để tiếp tục. Dữ liệu của bạn vẫn còn nguyên; phần chưa lưu vào file liên kết (nếu có) đã được lưu lần cuối.
+      </Notice>
+    );
+  }
+  if (terminated) {
+    return (
+      <Notice tone="error" title="Kết nối với dữ liệu trên trình duyệt đã bị đóng">
+        Có thể trình duyệt đã dọn dữ liệu hoặc hết dung lượng. Hãy tải lại trang; nếu vẫn lỗi, kiểm tra dung lượng và quyền lưu trữ của trang.
+      </Notice>
+    );
+  }
 
   if (failed) {
     return (
       <p className="mx-auto max-w-xl px-4 py-16 text-center text-sm text-red-700">
         Trình duyệt không cho lưu dữ liệu (có thể đang ở chế độ ẩn danh hoặc đã chặn lưu trữ). Hãy mở bằng cửa sổ thường rồi thử lại.
       </p>
+    );
+  }
+  if (!store && waitingOtherTab) {
+    return (
+      <p role="status" className="mx-auto my-16 max-w-xl rounded-xl border border-amber-300 bg-amber-50 px-5 py-6 text-center text-sm text-amber-900">
+        Hãy đóng các tab Nhà tuyển dụng khác (hoặc tải lại chúng) để hoàn tất cập nhật. Trang này sẽ tự tiếp tục ngay sau đó.
+      </p>
+    );
+  }
+  if (!store && slow) {
+    return (
+      <Notice tone="error" title="Mở dữ liệu quá lâu">
+        Trình duyệt chưa mở được dữ liệu sau {Math.round(openTimeoutMs / 1000)} giây. Hãy tải lại trang; nếu vẫn vậy, đóng các tab khác của trang này hoặc khởi động lại trình duyệt.
+      </Notice>
     );
   }
   if (!store) return <p className="px-4 py-16 text-center text-sm text-slate-500">Đang mở dữ liệu…</p>;

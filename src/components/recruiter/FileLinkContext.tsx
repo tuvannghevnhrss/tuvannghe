@@ -115,6 +115,17 @@ export function FileLinkProvider({ userId, children }: { userId: string; childre
     };
   }, [actions, userId]);
 
+  // tab khác (bản mới) cần nâng cấp CSDL: dừng tự lưu, cố lưu lần cuối nếu còn thay đổi chưa vào file
+  const stopped = useRef(false);
+  useEffect(
+    () =>
+      store.onBlocking(async () => {
+        stopped.current = true;
+        if (file && status !== "needs-permission" && status !== "off") await actions.sync(file, true);
+      }),
+    [actions, file, status, store],
+  );
+
   // tự lưu sau mỗi thay đổi
   const active = !!file && status !== "needs-permission";
   useEffect(() => {
@@ -122,7 +133,7 @@ export function FileLinkProvider({ userId, children }: { userId: string; childre
     let timer: ReturnType<typeof setTimeout>;
     const unsubscribe = store.subscribe(() => {
       clearTimeout(timer);
-      timer = setTimeout(() => void actions.sync(file, true), SYNC_DELAY_MS);
+      timer = setTimeout(() => !stopped.current && void actions.sync(file, true), SYNC_DELAY_MS);
     });
     return () => {
       clearTimeout(timer);

@@ -115,6 +115,11 @@ export interface RecruiterStore {
    */
   importAll(data: Dataset, mode: ImportMode, options?: { restoreAnonymized?: boolean }): Promise<void>;
 
+  /**
+   * Đăng ký xử lý khi tab khác (phiên bản mới hơn) cần nâng cấp CSDL: làm việc cần làm (vd lưu file liên kết lần cuối) rồi
+   * kết nối sẽ được đóng (tối đa vài giây). Sau đó mọi thao tác trên store này sẽ lỗi. Trả về hàm hủy đăng ký.
+   */
+  onBlocking(handler: () => void | Promise<void>): () => void;
   /** Gọi lại khi dữ liệu đổi (kể cả từ tab khác). Trả về hàm hủy đăng ký. */
   subscribe(listener: () => void): () => void;
   close(): void;
