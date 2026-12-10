@@ -120,6 +120,7 @@ function useQueueState() {
       form: null,
       savedId: "",
       personKey: "",
+      candidateId: "",
       createdAt: Date.now(),
       savedAt: 0,
     });
@@ -186,8 +187,8 @@ function useQueueState() {
       },
 
       /** Chấm lại một CV đã lưu trong kho ứng viên cho vị trí khác. */
-      addStored(info: QueueContextInfo, stored: { fileName: string; text: string; personKey: string }) {
-        const item = { ...create(info, stored.fileName, "waiting"), text: stored.text, contact: findContacts(stored.text), personKey: stored.personKey };
+      addStored(info: QueueContextInfo, stored: { fileName: string; text: string; personKey: string; candidateId?: string }) {
+        const item = { ...create(info, stored.fileName, "waiting"), text: stored.text, contact: findContacts(stored.text), personKey: stored.personKey, candidateId: stored.candidateId ?? "" };
         append([item]);
         setSelectedId(item.id);
       },

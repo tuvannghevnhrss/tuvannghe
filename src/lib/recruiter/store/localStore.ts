@@ -362,6 +362,15 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       });
     },
 
+    async createCandidates(drafts, createdContent) {
+      return write(async (tx) => {
+        const saved: Candidate[] = [];
+        for (const draft of drafts) saved.push(await saveCandidate(tx, { ...draft, id: undefined }, "", createdContent));
+        if (saved.length) await touch(tx);
+        return saved;
+      });
+    },
+
     async bulkUpdate(ids, change) {
       return write(async (tx) => {
         const store = tx.objectStore("candidates");

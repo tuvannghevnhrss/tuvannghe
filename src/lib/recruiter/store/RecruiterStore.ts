@@ -80,6 +80,8 @@ export interface RecruiterStore {
   /** Với candidates: tự ghi nhật ký tạo hồ sơ, sửa thông tin và đổi trạng thái. */
   upsert<K extends CollectionName>(name: K, draft: Draft<K>, options?: UpsertOptions): Promise<Collections[K]>;
   softDelete(name: CollectionName, id: string): Promise<void>;
+  /** Tạo nhiều hồ sơ trong một giao dịch, mỗi hồ sơ một dòng nhật ký "Tạo hồ sơ" với nội dung createdContent. */
+  createCandidates(drafts: Draft<"candidates">[], createdContent: string): Promise<Candidate[]>;
   /** Áp dụng một thay đổi cho nhiều hồ sơ trong một giao dịch, ghi nhật ký từng hồ sơ. count = số hồ sơ thật sự đổi. */
   bulkUpdate(ids: string[], change: BulkChange): Promise<{ count: number; undo: BulkUndo }>;
   /** Khôi phục các hồ sơ về bản trước thao tác và xóa các dòng nhật ký thao tác đã tạo. */

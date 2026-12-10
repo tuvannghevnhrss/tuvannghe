@@ -60,6 +60,7 @@ export default function CvReview({ item, data }: { item: QueueItem; data: Datase
       const saved = await store.upsert(
         "candidates",
         {
+          ...(item.candidateId ? { id: item.candidateId } : {}),
           ...toCandidateFields(form, result),
           jobId: item.jobId,
           source: item.source,
@@ -67,7 +68,7 @@ export default function CvReview({ item, data }: { item: QueueItem; data: Datase
           receivedDate: item.receivedDate,
           cvFileName: item.fileName,
         },
-        item.personKey ? { createdContent: "Tạo từ kho ứng viên" } : undefined,
+        item.personKey && !item.candidateId ? { createdContent: "Tạo từ kho ứng viên" } : undefined,
       );
       // giữ nội dung chữ của CV để chấm lại cho vị trí khác; lỗi ở bước này không làm mất hồ sơ vừa lưu
       if (data.settings.saveCvText && item.text.trim()) {
@@ -83,7 +84,7 @@ export default function CvReview({ item, data }: { item: QueueItem; data: Datase
   }
 
   const set = <K extends keyof ReviewForm>(key: K, value: ReviewForm[K]) => queue.setForm(item.id, { [key]: value });
-  const duplicates = form && item.status !== "saved" ? findDuplicates(data.candidates, form.phone, form.email) : [];
+  const duplicates = form && item.status !== "saved" ? findDuplicates(data.candidates, form.phone, form.email).filter((c) => c.id !== item.candidateId) : [];
 
   const input = (key: "fullName" | "phone" | "email" | "cvLink" | "reason", label: string) => (
     <Field label={label}>

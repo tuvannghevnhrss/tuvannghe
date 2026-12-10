@@ -68,6 +68,8 @@ export type Candidate = Entity & {
   offerSalary: string;
   offerDeadline: string;
   startDate: string;
+  /** Mức lương ứng viên mong muốn, chữ như ứng viên/CV ghi (vd "15-18 triệu"). */
+  expectedSalary: string;
   reason: string;
   note: string;
   createdAt: string;
@@ -119,6 +121,8 @@ export type Settings = {
   currentUserName: string;
   /** Lưu nội dung chữ của CV trong trình duyệt để chấm lại cho vị trí khác. */
   saveCvText: boolean;
+  /** Bộ ghép cột khi nhập từ Excel/CSV, theo tên nguồn: trường → tên cột. */
+  importMappings: Record<string, Record<string, string>>;
   /** Dòng cấu hình lạ trong sheet CaiDat. */
   extra?: { type: string; value: string }[];
 };

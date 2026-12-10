@@ -35,6 +35,7 @@ export function defaultDataset(today: string): Dataset {
       staff: [],
       currentUserName: "",
       saveCvText: true,
+      importMappings: {},
     },
   };
 }

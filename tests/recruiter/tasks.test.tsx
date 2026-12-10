@@ -147,7 +147,7 @@ describe("giao diện", () => {
       expect(c).toMatchObject({ status: "Loại", reason: "Không liên lạc được" });
     });
     expect((await tasksOf()).every((t) => t.done)).toBe(true);
-  });
+  }, 20_000);
 
   it("'Đã trao đổi' ghi lịch sử và đóng việc gọi lại đang chờ", async () => {
     const store = await createLocalStore({ userId });

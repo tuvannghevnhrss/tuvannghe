@@ -232,6 +232,7 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
           <h3 className={heading}>Offer &amp; nhận việc</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             {input("offerDate", "Ngày gửi offer", "date")}
+            {input("expectedSalary", "Lương mong muốn")}
             {input("offerSalary", "Mức lương offer")}
             {input("offerDeadline", "Hạn phản hồi offer", "date")}
             {input("startDate", "Ngày nhận việc", "date")}

@@ -38,7 +38,9 @@ export default function ContactBlock({ candidate, data }: { candidate: Candidate
     try {
       await store.addActivity({ candidateId: candidate.id, type: "contact", content: contactContent(result, note) });
       // lần liên hệ mới thay cho việc gọi lại đang chờ
-      for (const t of openTasks.filter((x) => x.title.startsWith("Gọi lại"))) await store.upsert("tasks", { id: t.id, done: true });
+      // đọc lại từ kho (không dùng bản đang hiển thị, có thể chưa kịp cập nhật)
+      const pending = (await store.list("tasks")).filter((t) => !t.done && t.candidateId === candidate.id && t.title.startsWith("Gọi lại"));
+      for (const t of pending) await store.upsert("tasks", { id: t.id, done: true });
       if (due) {
         await store.upsert("tasks", { candidateId: candidate.id, title: `Gọi lại ${candidate.fullName}`, dueDate: due, assignee: me, createdBy: me });
       }
@@ -56,7 +58,8 @@ export default function ContactBlock({ candidate, data }: { candidate: Candidate
   async function markUnreachable() {
     setBusy(true);
     try {
-      for (const t of openTasks) await store.upsert("tasks", { id: t.id, done: true });
+      const pending = (await store.list("tasks")).filter((t) => !t.done && t.candidateId === candidate.id);
+      for (const t of pending) await store.upsert("tasks", { id: t.id, done: true });
       await store.upsert("candidates", { id: candidate.id, status: "Loại" }, { note: UNREACHABLE_REASON });
       toast("Đã chuyển sang Loại — không liên lạc được");
     } catch {

@@ -1,0 +1,8 @@
+﻿Danh sách ứng viên xuất từ TopCV (dữ liệu giả)
+
+Họ và tên;Số điện thoại;Email;Vị trí ứng tuyển;Ngày ứng tuyển;Kinh nghiệm;Mức lương mong muốn;Ghi chú
+Nguyễn Thị Hoa;0911 000 111;hoa.mau@example.com;Nhân viên kinh doanh;05/12/2026;3 năm;15-18 triệu;"Biết tiếng Anh; giao tiếp tốt"
+Trần Văn Nam;+84 912 000 222;nam.mau@example.com;Nhân viên kinh doanh;06/12/2026;1 năm;12tr;
+Nguyễn Thị Hoa;0911000111;hoa.mau@example.com;Nhân viên kinh doanh;07/12/2026;3 năm;15tr;Nộp lại
+;0933000333;;Nhân viên kinh doanh;07/12/2026;;;Thiếu tên
+"=HYPERLINK(""http://x.example"";""Bấm"")";0944000444;;Nhân viên kinh doanh;08/12/2026;;;Ô bắt đầu bằng dấu bằng

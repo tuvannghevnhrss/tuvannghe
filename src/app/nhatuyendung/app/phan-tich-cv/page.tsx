@@ -6,6 +6,7 @@ import { useAiConfig } from "@/components/recruiter/AiConfigContext";
 import { DateInput } from "@/components/recruiter/DateInput";
 import { GRADE_CLASS } from "@/components/recruiter/badges";
 import CvReview from "@/components/recruiter/CvReview";
+import ImportSheet from "@/components/recruiter/ImportSheet";
 import { QUEUE_LABELS, useCvQueue, type QueueContextInfo, type QueueStatus } from "@/components/recruiter/cvQueue";
 import { Button, Card, Field, inputClass, useToast } from "@/components/recruiter/ui";
 import { modelOf } from "@/lib/recruiter/ai/config";
@@ -34,6 +35,7 @@ export default function CvAnalysisPage() {
   const [date, setDate] = useState(() => toIsoDate(new Date()));
   const [dragging, setDragging] = useState(false);
   const [keepStale, setKeepStale] = useState(false);
+  const [tab, setTab] = useState<"cv" | "excel">("cv");
 
   if (!data) return <p className="text-sm text-slate-500">Đang tải…</p>;
 
@@ -67,7 +69,16 @@ export default function CvAnalysisPage() {
 
   return (
     <>
-      <Card>
+      <div role="tablist" aria-label="Cách thêm ứng viên" className="flex gap-2">
+        {([["cv", "Tải CV"], ["excel", "Nhập từ Excel"]] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`rounded-lg px-4 py-2 text-sm font-medium ${tab === key ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:border-blue-600"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "excel" && <ImportSheet data={data} />}
+      {tab === "cv" && <Card>
         {!openJobs.length && (
           <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
             Chưa có vị trí đang tuyển. <Link className="font-semibold underline" href="/nhatuyendung/app/vi-tri">Tạo vị trí tuyển</Link> trước khi tải CV.
@@ -126,7 +137,7 @@ export default function CvAnalysisPage() {
         <p className="mt-2 text-xs text-slate-500">
           Hàng chờ được lưu trong trình duyệt này (nội dung chữ đã đọc, không lưu file gốc), nên tải lại trang vẫn còn. CV đã lưu thành hồ sơ tự rời hàng chờ sau 24 giờ.
         </p>
-      </Card>
+      </Card>}
 
       {!keepStale && !!stale.length && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">

@@ -34,7 +34,7 @@ export const SHEET_COLUMNS = {
     ["KetQuaPV", "interviewResult"], ["NgayGuiOffer", "offerDate", "date"], ["MucLuongOffer", "offerSalary"],
     ["HanPhanHoi", "offerDeadline", "date"], ["NgayNhanViec", "startDate", "date"], ["LyDo", "reason"],
     ["GhiChu", "note"], ["NgayTao", "createdAt", "stamp"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
-    ["MaNguoi", "personKey"],
+    ["MaNguoi", "personKey"], ["LuongMongMuon", "expectedSalary"],
   ],
   LichSu: [
     ["MaLS", "id"], ["MaUV", "candidateId"], ["ThoiGian", "at", "stamp"], ["HanhDong", "type"],
@@ -123,6 +123,7 @@ function settingRows(settings: Settings): CellOut[][] {
     ...SETTING_KEYS.map(([key, field]) => [key, settings[field]]),
     ...LIST_KEYS.flatMap(([key, field]) => settings[field].map((v) => [key, v])),
     ["LuuNoiDungCV", settings.saveCvText ? "1" : "0"],
+    ...Object.entries(settings.importMappings).map(([source, map]) => ["GhepCot", JSON.stringify([source, map])]),
     ...(settings.extra ?? []).map((r) => [r.type, r.value]),
   ];
 }
@@ -282,12 +283,22 @@ function readSettings(wb: Workbook): Settings {
     staff: [],
     currentUserName: "",
     saveCvText: true,
+    importMappings: {},
   };
   const extra: { type: string; value: string }[] = [];
   for (const { cells } of readRows(wb.getWorksheet("CaiDat"))) {
     const type = String(cells.get("Loai") ?? "").trim();
     if (!type) continue;
     const value = toText(cells.get("GiaTri") ?? "", "text");
+    if (type === "GhepCot") {
+      try {
+        const [source, map] = JSON.parse(value) as [string, Record<string, string>];
+        if (typeof source === "string" && map && typeof map === "object") settings.importMappings[source] = map;
+      } catch {
+        // dòng cấu hình hỏng: bỏ qua
+      }
+      continue;
+    }
     if (type === "LuuNoiDungCV") {
       settings.saveCvText = value !== "0";
       continue;

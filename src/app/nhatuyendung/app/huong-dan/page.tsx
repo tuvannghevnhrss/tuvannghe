@@ -35,6 +35,7 @@ export default function GuidePage() {
             <App to="/phan-tich-cv">Phân tích CV</App>: chọn vị trí và nguồn, kéo thả file. Chế độ miễn phí: bấm “Copy prompt”, dán vào AI chat,
             copy toàn bộ câu trả lời, dán lại rồi bấm “Đọc kết quả”. Xem lại, sửa nếu cần, chọn quyết định và lưu.
           </li>
+          <li>Có file Excel/CSV tải từ TopCV, VietnamWorks…: ở <App to="/phan-tich-cv">Phân tích CV</App> chọn tab “Nhập từ Excel”, ghép cột (hệ thống tự đoán và nhớ theo nguồn), xem trước rồi nhập. Dòng trùng SĐT/email được báo để bạn chọn bỏ qua hoặc vẫn tạo hồ sơ ứng tuyển mới.</li>
           <li><App to="/ung-vien">Ứng viên</App>: bấm vào một người để đổi trạng thái, nhập lịch phỏng vấn, offer. Kanban cho phép kéo thả.</li>
           <li>Làm việc với nhiều người cùng lúc: tick ô đầu dòng (hoặc “Chọn tất cả … đang lọc”), rồi dùng thanh hành động: đổi trạng thái, phân công, ẩn, soạn tin cho nhóm, xuất Excel. Sau mỗi thao tác có nút “Hoàn tác” trong 10 giây.</li>
           <li><App to="/kho-ung-vien">Kho ứng viên</App>: mỗi người một dòng, gộp các lần ứng tuyển theo SĐT (hoặc email). Mặc định hiện người đã loại, lưu pool hoặc từ chối offer; bấm “Ứng tuyển vị trí mới” để tạo hồ sơ cho vị trí khác, hoặc chấm lại bằng nội dung CV đã lưu mà không cần tải lại file.</li>

@@ -60,6 +60,7 @@ export const candidateSchema = z.object({
   offerSalary: text,
   offerDeadline: text,
   startDate: text,
+  expectedSalary: text,
   reason: text,
   note: text,
   createdAt: text,
@@ -107,6 +108,7 @@ export const settingsSchema = z.object({
   staff: z.array(z.string()).default([]),
   currentUserName: text,
   saveCvText: z.boolean().default(true),
+  importMappings: z.record(z.string(), z.record(z.string(), z.string())).default({}),
   extra: z.array(z.object({ type: z.string(), value: z.string() })).optional(),
 });
 
