@@ -13,6 +13,8 @@ export type ReviewForm = {
   aiScore: string;
   aiGrade: AiGrade;
   cvLink: string;
+  /** Lương mong muốn ghi trong CV (chỉ khi CV ghi rõ). */
+  expectedSalary: string;
   strengths: string;
   toClarify: string;
   interviewQuestions: string;
@@ -37,6 +39,7 @@ export function resultToForm(result: AiResult, contact: { email: string; phone: 
     aiScore: String(result.diem_phu_hop),
     aiGrade: result.xep_loai,
     cvLink: "",
+    expectedSalary: missing(result.luong_mong_muon ?? "") ? "" : (result.luong_mong_muon ?? "").trim(),
     strengths: bullets(result.diem_manh),
     toClarify: bullets(result.can_lam_ro),
     interviewQuestions: bullets(result.cau_hoi_phong_van),
@@ -55,6 +58,7 @@ export function toCandidateFields(form: ReviewForm, result: AiResult): Partial<C
     phone: form.phone.trim(),
     email: form.email.trim(),
     cvLink: form.cvLink.trim(),
+    expectedSalary: form.expectedSalary.trim(),
     reason: form.status === "Loại" || form.status === "Lưu pool" ? form.reason.trim() : "",
     aiScore: form.aiScore.trim() === "" || Number.isNaN(score) ? null : score,
     yearsExp: result.so_nam_kinh_nghiem,

@@ -9,7 +9,7 @@ import { DateInput } from "@/components/recruiter/DateInput";
 import KanbanBoard from "@/components/recruiter/KanbanBoard";
 import TodoPanel from "@/components/recruiter/TodoPanel";
 import { Button, Card, Field, inputClass } from "@/components/recruiter/ui";
-import { ACTIVE_FILTER, buildTodo, DEFAULT_FILTER, filterCandidates, type CandidateFilter } from "@/lib/recruiter/candidateViews";
+import { ACTIVE_FILTER, buildTodo, DEFAULT_FILTER, filterCandidates, PROBATION_FILTER, type CandidateFilter } from "@/lib/recruiter/candidateViews";
 import { ALL_STATUSES } from "@/lib/recruiter/constants";
 import { toIsoDate } from "@/lib/recruiter/dates";
 import { useRecruiterData } from "@/lib/recruiter/store/useRecruiter";
@@ -28,7 +28,7 @@ function Candidates() {
   const set = <K extends keyof CandidateFilter>(key: K, value: CandidateFilter[K]) => setFilter((f) => ({ ...f, [key]: value }));
   // Kanban đã chia cột theo trạng thái nên không lọc trạng thái
   // mở từ "+N nữa" của một ô Việc cần làm: hiện đúng nhóm đó, bỏ qua bộ lọc
-  const todo = todoKey ? buildTodo(data.candidates, toIsoDate(new Date())).find((g) => g.key === todoKey) : undefined;
+  const todo = todoKey ? buildTodo(data.candidates, toIsoDate(new Date()), data.settings.probationDays).find((g) => g.key === todoKey) : undefined;
   const list = todo
     ? todo.items.map((i) => i.candidate)
     : filterCandidates(data.candidates, view === "kanban" ? { ...filter, status: "" } : filter);
@@ -54,7 +54,7 @@ function Candidates() {
 
   return (
     <>
-      <TodoPanel candidates={data.candidates} tasks={data.tasks} user={data.settings.currentUserName} />
+      <TodoPanel candidates={data.candidates} tasks={data.tasks} user={data.settings.currentUserName} probationDays={data.settings.probationDays} />
 
       <Card>
         {todo ? (
@@ -76,6 +76,7 @@ function Candidates() {
               <Field label="Trạng thái">
                 <select className={inputClass} value={filter.status} onChange={(e) => set("status", e.target.value as CandidateFilter["status"])}>
                   <option value={ACTIVE_FILTER}>Đang xử lý</option>
+                  <option value={PROBATION_FILTER}>Đang thử việc</option>
                   <option value="">Tất cả</option>
                   {ALL_STATUSES.map((s) => <option key={s}>{s}</option>)}
                 </select>

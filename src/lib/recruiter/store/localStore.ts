@@ -6,10 +6,11 @@ import { defaultDataset } from "../defaults";
 import { interviewLog, fillInterviews, legacyFields, scheduleChanged } from "../interviews";
 import { fillOpenedAt, withOpenedAt } from "../jobs";
 import { fillPersonKeys, personKeyOf, withPersonKeys } from "../people";
+import { fillSalaryValues, parseSalary } from "../salary";
 import type { QueueItem } from "../queue";
 import { mergeDatasets } from "../merge";
-import { activitySchema, candidateSchema, datasetSchema, interviewSchema, jobSchema, settingsSchema, taskSchema, templateSchema } from "../schema";
-import type { Activity, Candidate, CvTextRecord, Dataset, Interview, Job, Settings, Task } from "../types";
+import { activitySchema, candidateSchema, datasetSchema, interviewSchema, jobSchema, settingsSchema, sourceCostSchema, taskSchema, templateSchema } from "../schema";
+import type { Activity, Candidate, CvTextRecord, Dataset, Interview, Job, Settings, SourceCost, Task } from "../types";
 import type { BulkUndo } from "./RecruiterStore";
 import type { CollectionName, Collections, Draft, ImportMode, RecruiterStore, StoreMeta, UpsertOptions } from "./RecruiterStore";
 
@@ -24,18 +25,19 @@ interface RecruiterDB extends DBSchema {
   cvQueue: { key: string; value: QueueItem };
   tasks: { key: string; value: Task };
   interviews: { key: string; value: Interview; indexes: { byCandidate: string } };
+  sourceCosts: { key: string; value: SourceCost };
   /** Nội dung chữ của CV theo người (xem RecruiterStore.cvTexts). */
   cvTexts: { key: string; value: CvTextRecord };
 }
 
-type StoreName = "jobs" | "candidates" | "templates" | "activities" | "kv" | "tasks" | "interviews" | "cvTexts";
+type StoreName = "jobs" | "candidates" | "templates" | "activities" | "kv" | "tasks" | "interviews" | "sourceCosts" | "cvTexts";
 /** Các kho thuộc dữ liệu tuyển dụng: nhập "Thay thế" xóa và nạp lại những kho này. */
-const ALL_STORES: StoreName[] = ["jobs", "candidates", "templates", "activities", "kv", "tasks", "interviews"];
+const ALL_STORES: StoreName[] = ["jobs", "candidates", "templates", "activities", "kv", "tasks", "interviews", "sourceCosts"];
 /** Kho mở trong mỗi giao dịch ghi; cvTexts có mặt để đổi khóa người cùng lúc với hồ sơ nhưng không bị "Thay thế" xóa. */
 const TX_STORES: StoreName[] = [...ALL_STORES, "cvTexts"];
 type WriteTx = IDBPTransaction<RecruiterDB, StoreName[], "readwrite">;
 
-const SCHEMAS = { jobs: jobSchema, candidates: candidateSchema, templates: templateSchema, tasks: taskSchema, interviews: interviewSchema } as const;
+const SCHEMAS = { jobs: jobSchema, candidates: candidateSchema, templates: templateSchema, tasks: taskSchema, interviews: interviewSchema, sourceCosts: sourceCostSchema } as const;
 
 export const databaseName = (userId: string) => `tvn-recruiter-${userId}`;
 
@@ -49,7 +51,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
   if (!userId) throw new Error("Thiếu user id");
   const name = databaseName(userId);
 
-  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 6, {
+  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 7, {
     async upgrade(database, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         database.createObjectStore("jobs", { keyPath: "id" });
@@ -67,6 +69,21 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       }
       // v3: hàng chờ phân tích CV
       if (oldVersion < 3) database.createObjectStore("cvQueue", { keyPath: "id" });
+      // v7: chi phí tuyển dụng theo nguồn; điền số tiền lương tách từ chuỗi cho hồ sơ cũ
+      if (oldVersion < 7) {
+        database.createObjectStore("sourceCosts", { keyPath: "id" });
+        if (oldVersion >= 1) {
+          const store = transaction.objectStore("candidates");
+          const candidates = await store.getAll();
+          const filled = fillSalaryValues(candidates.map((c) => ({ ...c, expectedSalary: c.expectedSalary ?? "", expectedSalaryValue: c.expectedSalaryValue ?? null, offerSalaryValue: c.offerSalaryValue ?? null })));
+          for (let i = 0; i < candidates.length; i++) {
+            const c = filled[i];
+            if (c.expectedSalary !== candidates[i].expectedSalary || c.expectedSalaryValue !== candidates[i].expectedSalaryValue || c.offerSalaryValue !== candidates[i].offerSalaryValue || c.expectedSalaryValue !== null) {
+              await store.put(c);
+            }
+          }
+        }
+      }
       // v6: phỏng vấn nhiều vòng; hồ sơ cũ có ngày PV được tạo thành vòng 1
       if (oldVersion < 6) {
         database.createObjectStore("interviews", { keyPath: "id" }).createIndex("byCandidate", "candidateId");
@@ -137,23 +154,25 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       ...data.templates.map((r) => tx.objectStore("templates").put(r)),
       ...data.tasks.map((r) => tx.objectStore("tasks").put(r)),
       ...data.interviews.map((r) => tx.objectStore("interviews").put(r)),
+      ...data.sourceCosts.map((r) => tx.objectStore("sourceCosts").put(r)),
       ...data.activities.map((r) => tx.objectStore("activities").put(r)),
       tx.objectStore("kv").put(data.settings, "settings"),
     ]);
   }
 
   async function readDataset(tx: WriteTx): Promise<Dataset> {
-    const [jobs, candidates, templates, tasks, interviews, activities, settings] = await Promise.all([
+    const [jobs, candidates, templates, tasks, interviews, sourceCosts, activities, settings] = await Promise.all([
       tx.objectStore("jobs").getAll(),
       tx.objectStore("candidates").getAll(),
       tx.objectStore("templates").getAll(),
       tx.objectStore("tasks").getAll(),
       tx.objectStore("interviews").getAll(),
+      tx.objectStore("sourceCosts").getAll(),
       tx.objectStore("activities").getAll(),
       readSettings(tx),
     ]);
     activities.sort(compareActivities);
-    return { jobs, candidates, templates, tasks, interviews, activities, settings };
+    return { jobs, candidates, templates, tasks, interviews, sourceCosts, activities, settings };
   }
 
   async function log(tx: WriteTx, entry: Omit<Activity, "id" | "at" | "by">): Promise<Activity> {
@@ -197,6 +216,8 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       });
       if (!target.jobTitle && target.jobId) target.jobTitle = await jobTitleOf(target.jobId);
       target.personKey = personKeyOf(target);
+      target.expectedSalaryValue = parseSalary(target.expectedSalary);
+      target.offerSalaryValue = parseSalary(target.offerSalary);
       // Hồ sơ luôn bắt đầu ở "Mới"; quyết định sàng lọc được ghi thành một lần đổi trạng thái
       let saved: Candidate = { ...target, status: "Mới" };
       const created = target.cvFileName ? `Từ CV: ${target.cvFileName}` : "";
@@ -208,7 +229,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
         content: createdContent ?? [created, target.aiScore != null ? `Điểm AI ${target.aiScore}` : ""].filter(Boolean).join(" · "),
       });
       if (target.status !== "Mới") {
-        saved = applyStatus(saved, target.status, note || target.reason, today());
+        saved = applyStatus(saved, target.status, note || target.reason, today(), (await readSettings(tx)).probationDays);
         await log(tx, {
           candidateId: saved.id,
           type: "status",
@@ -226,6 +247,8 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
     if (next.jobId !== existing.jobId) next.jobTitle = await jobTitleOf(next.jobId);
     // đổi SĐT/email thì đổi khóa người; các hồ sơ khác của người đó (và nội dung CV đã lưu) đi theo,
     // để sửa lỗi gõ SĐT ở một hồ sơ không tách người đó làm đôi
+    next.expectedSalaryValue = parseSalary(next.expectedSalary);
+    next.offerSalaryValue = parseSalary(next.offerSalary);
     const personKey = personKeyOf(next);
     if (next.personKey !== personKey) {
       const oldKey = existing.personKey;
@@ -247,7 +270,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       });
     }
     if (statusChanged) {
-      next = candidateSchema.parse(applyStatus(next, nextStatus, note, today()));
+      next = candidateSchema.parse(applyStatus(next, nextStatus, note, today(), (await readSettings(tx)).probationDays));
       await log(tx, {
         candidateId: next.id,
         type: "status",
@@ -303,7 +326,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
     }
   }
 
-  async function saveRecord<K extends "jobs" | "templates" | "tasks">(tx: WriteTx, collection: K, draft: Draft<K>): Promise<Collections[K]> {
+  async function saveRecord<K extends "jobs" | "templates" | "tasks" | "sourceCosts">(tx: WriteTx, collection: K, draft: Draft<K>): Promise<Collections[K]> {
     const store = tx.objectStore(collection);
     const existing = draft.id ? await store.get(draft.id) : undefined;
     let record = SCHEMAS[collection].parse({
@@ -391,7 +414,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
             ? await saveCandidate(tx, draft as Draft<"candidates">, options.note ?? "", options.createdContent)
             : collection === "interviews"
               ? await saveInterview(tx, draft as Draft<"interviews">)
-              : await saveRecord(tx, collection as "jobs" | "templates" | "tasks", draft as Draft<"jobs" | "templates" | "tasks">);
+              : await saveRecord(tx, collection as "jobs" | "templates" | "tasks" | "sourceCosts", draft as Draft<"jobs" | "templates" | "tasks" | "sourceCosts">);
         await touch(tx);
         return saved as Collections[K];
       });
@@ -437,7 +460,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
             await record({ candidateId: id, type: "update", fromStatus: "", toStatus: "", content: "Sửa: Phụ trách" });
           }
           if (change.status && change.status !== existing.status) {
-            next = applyStatus(next, change.status, change.note ?? "", today());
+            next = applyStatus(next, change.status, change.note ?? "", today(), (await readSettings(tx)).probationDays);
             changed = true;
             await record({ candidateId: id, type: "status", fromStatus: existing.status, toStatus: change.status, content: change.note ?? "" });
           }
@@ -531,7 +554,8 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
             ? { ...incoming, settings: { ...incoming.settings, currentUserName: current.settings.currentUserName } }
             : mergeDatasets(incoming, current, { preferLocalSettings: meta.settingsDirty });
         await Promise.all(ALL_STORES.filter((s) => s !== "kv").map((s) => tx.objectStore(s).clear()));
-        await putDataset(tx, fillInterviews(fillPersonKeys(fillOpenedAt(next, today()))));
+        const filled = fillInterviews(fillPersonKeys(fillOpenedAt(next, today())));
+        await putDataset(tx, { ...filled, candidates: fillSalaryValues(filled.candidates) });
         await touch(tx, { settingsDirty: false });
       });
     },

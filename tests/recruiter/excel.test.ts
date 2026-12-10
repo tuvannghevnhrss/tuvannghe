@@ -29,7 +29,7 @@ describe("excel", () => {
     expect(data.settings.sources.length).toBeGreaterThan(0);
     expect(data.candidates.every((c) => c.fullName && /^\d{4}-\d{2}-\d{2}$/.test(c.receivedDate))).toBe(true);
     // Phễu khớp với computeReport() của bản HTML trên cùng file
-    expect(computeReport(data, {}, "2026-12-09").funnel).toEqual([70, 29, 28, 18, 18, 7, 5, 4]);
+    expect(computeReport(data, {}, "2026-12-09").funnel).toEqual([70, 29, 28, 18, 18, 7, 5, 4, 0]);
   });
 
   it("xuất → nhập lại cho ra dữ liệu và báo cáo giống hệt", async () => {
@@ -61,8 +61,8 @@ describe("excel", () => {
     const original = await load(demo());
     const exported = await load(await datasetToXlsx(dataset()));
     // các sheet có trong bản HTML giữ nguyên tên và thứ tự; CongViec là sheet thêm của vòng 3
-    expect(exported.worksheets.map((w) => w.name).filter((n) => !["CongViec", "PhongVan"].includes(n))).toEqual(original.worksheets.map((w) => w.name));
-    for (const name of Object.keys(SHEET_COLUMNS).filter((n) => !["CongViec", "PhongVan"].includes(n))) {
+    expect(exported.worksheets.map((w) => w.name).filter((n) => !["CongViec", "PhongVan", "ChiPhi"].includes(n))).toEqual(original.worksheets.map((w) => w.name));
+    for (const name of Object.keys(SHEET_COLUMNS).filter((n) => !["CongViec", "PhongVan", "ChiPhi"].includes(n))) {
       const expected = headers(original, name);
       expect(headers(exported, name).slice(0, expected.length)).toEqual(expected);
     }

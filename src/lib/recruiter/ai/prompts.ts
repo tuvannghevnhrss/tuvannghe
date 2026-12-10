@@ -19,6 +19,7 @@ QUY TẮC:
 - Thang điểm 0-100: đáp ứng yêu cầu bắt buộc 40%, kinh nghiệm liên quan 30%, kỹ năng chuyên môn 20%, học vấn/chứng chỉ 10%.
 - Xếp loại: A (>=75, nên mời phỏng vấn), B (55-74, cân nhắc), C (<55, chưa phù hợp).
 - Viết tiếng Việt, ngắn gọn, cụ thể, có dẫn chứng từ CV.
+- "luong_mong_muon": CHỈ điền khi CV ghi rõ mức lương mong muốn (giữ đúng cách viết, ví dụ "15-18 triệu"); không có thì để chuỗi rỗng, KHÔNG suy đoán.
 
 CHỈ trả về MỘT khối JSON hợp lệ, không thêm chữ nào khác, đúng cấu trúc:
 {
@@ -28,6 +29,7 @@ CHỈ trả về MỘT khối JSON hợp lệ, không thêm chữ nào khác, đ
  "cong_ty_gan_nhat": "",
  "chuc_danh_gan_nhat": "",
  "hoc_van": "",
+ "luong_mong_muon": "",
  "danh_gia_yeu_cau": [{"yeu_cau": "", "dap_ung": "Có|Một phần|Không", "bang_chung": ""}],
  "diem_phu_hop": 0,
  "xep_loai": "A|B|C",

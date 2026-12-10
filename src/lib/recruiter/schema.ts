@@ -1,6 +1,6 @@
 /** Zod schema cho từng entity và cho kết quả AI. */
 import { z } from "zod";
-import { ACTIVITY_TYPES, AI_GRADES, ALL_STATUSES, CHANNELS, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS } from "./constants";
+import { ACTIVITY_TYPES, AI_GRADES, ALL_STATUSES, CHANNELS, DEFAULT_PROBATION_DAYS, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS } from "./constants";
 
 const status = z.enum(ALL_STATUSES);
 const statusOrEmpty = z.union([status, z.literal("")]);
@@ -61,7 +61,11 @@ export const candidateSchema = z.object({
   offerSalary: text,
   offerDeadline: text,
   startDate: text,
+  probationEndDate: text,
+  probationNote: text,
   expectedSalary: text,
+  expectedSalaryValue: z.number().nullable().default(null),
+  offerSalaryValue: z.number().nullable().default(null),
   reason: text,
   note: text,
   createdAt: text,
@@ -120,6 +124,15 @@ export const taskSchema = z.object({
   createdBy: text,
 });
 
+export const sourceCostSchema = z.object({
+  ...entity,
+  source: text,
+  month: text,
+  jobId: text,
+  amount: z.number().min(0).default(0),
+  note: text,
+});
+
 export const settingsSchema = z.object({
   companyName: text,
   contactPhone: text,
@@ -129,6 +142,7 @@ export const settingsSchema = z.object({
   staff: z.array(z.string()).default([]),
   currentUserName: text,
   saveCvText: z.boolean().default(true),
+  probationDays: z.number().int().min(0).max(365).default(DEFAULT_PROBATION_DAYS),
   importMappings: z.record(z.string(), z.record(z.string(), z.string())).default({}),
   extra: z.array(z.object({ type: z.string(), value: z.string() })).optional(),
 });
@@ -140,6 +154,7 @@ export const datasetSchema = z.object({
   templates: z.array(templateSchema),
   tasks: z.array(taskSchema).default([]),
   interviews: z.array(interviewSchema).default([]),
+  sourceCosts: z.array(sourceCostSchema).default([]),
   settings: settingsSchema,
 });
 
@@ -159,6 +174,7 @@ export const aiResultSchema = z
     cong_ty_gan_nhat: aiText,
     chuc_danh_gan_nhat: aiText,
     hoc_van: aiText,
+    luong_mong_muon: aiText,
     danh_gia_yeu_cau: z
       .array(z.object({ yeu_cau: aiText, dap_ung: aiText, bang_chung: aiText }))
       .catch([]),

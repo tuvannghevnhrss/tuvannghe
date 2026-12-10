@@ -10,9 +10,13 @@ export const MAIN_STATUSES = [
   "Gửi offer",
   "Nhận offer",
   "Đã nhận việc",
+  "Qua thử việc",
 ] as const;
 
-export const TERMINAL_STATUSES = ["Loại", "Lưu pool", "Từ chối offer", "Không nhận việc"] as const;
+export const TERMINAL_STATUSES = ["Loại", "Lưu pool", "Từ chối offer", "Không nhận việc", "Không qua thử việc"] as const;
+
+/** Số ngày thử việc mặc định (tính từ ngày nhận việc). */
+export const DEFAULT_PROBATION_DAYS = 60;
 
 export const ALL_STATUSES = [...MAIN_STATUSES, ...TERMINAL_STATUSES] as const;
 
@@ -28,10 +32,13 @@ export const REACH: Record<Status, number> = {
   "Gửi offer": 5,
   "Nhận offer": 6,
   "Đã nhận việc": 7,
+  "Qua thử việc": 8,
   "Loại": -1,
   "Lưu pool": -1,
   "Từ chối offer": 5,
   "Không nhận việc": 6,
+  // đã đi làm rồi mới nghỉ trong thử việc: vẫn tính là đã nhận việc
+  "Không qua thử việc": 7,
 };
 
 /** Chỉ số bước trong phễu, dùng cho báo cáo. */
@@ -44,6 +51,7 @@ export const STAGE = {
   offered: 5,
   accepted: 6,
   hired: 7,
+  probation: 8,
 } as const;
 
 export const FUNNEL_LABELS = [
@@ -55,6 +63,7 @@ export const FUNNEL_LABELS = [
   "Gửi offer",
   "Nhận offer",
   "Đã nhận việc",
+  "Qua thử việc",
 ] as const;
 
 export const JOB_STATUSES = ["Đang tuyển", "Tạm dừng", "Đã đóng"] as const;
@@ -97,5 +106,5 @@ export function isTerminal(status: Status): boolean {
 
 /** Còn đang trong quy trình: chưa kết thúc và chưa nhận việc. */
 export function isActiveStatus(status: Status): boolean {
-  return !isTerminal(status) && status !== "Đã nhận việc";
+  return !isTerminal(status) && status !== "Đã nhận việc" && status !== "Qua thử việc";
 }

@@ -41,7 +41,7 @@ describe("computeReport", () => {
 
   it("tính phễu theo mức cao nhất từng đạt, kể cả khi nhảy cóc trạng thái", () => {
     //                  CV  SL  LH  Hẹn PV Offer Nhận Đi làm
-    expect(r.funnel).toEqual([5, 4, 4, 4, 4, 3, 2, 1]);
+    expect(r.funnel).toEqual([5, 4, 4, 4, 4, 3, 2, 1, 0]);
     expect(r).toMatchObject({ total: 5, screened: 4, interviewed: 4, offered: 3, hired: 1 });
   });
 

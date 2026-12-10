@@ -2,7 +2,9 @@
  * Hàm thuần tính báo cáo (port từ computeReport() của bản HTML, giữ nguyên công thức).
  * Báo cáo theo nhóm ứng viên có ngày nhận CV trong kỳ, theo dõi họ đi được đến bước nào.
  */
+import { allocateCosts, costOf } from "./costs";
 import { isActiveStatus, MAIN_STATUSES, REACH, STAGE } from "./constants";
+import { isSalaryReason, median } from "./salary";
 import { daysBetween, parseDate, toIsoDate } from "./dates";
 import { inCurrentWave } from "./jobs";
 import type { Activity, Candidate, Dataset, Job, Status } from "./types";
@@ -27,6 +29,13 @@ export type SourceRow = {
   declined: number;
   hired: number;
   avgAiScore: number | null;
+  /** Đã qua thử việc. */
+  probationPassed: number;
+  /** Chi phí đã phân bổ cho nguồn trong kỳ (VND); null nếu nguồn không có khoản chi nào (khác với 0). */
+  cost: number | null;
+  costPerCv: number | null;
+  costPerHire: number | null;
+  costPerProbationPass: number | null;
 };
 
 export type PositionRow = {
@@ -39,6 +48,9 @@ export type PositionRow = {
   done: boolean;
   /** Số ngày còn lại tới hạn tuyển; âm = quá hạn. */
   daysLeft: number | null;
+  /** Trung vị lương mong muốn / lương offer (VND/tháng) của các hồ sơ trong đợt có số liệu. */
+  expectedMedian: number | null;
+  offerMedian: number | null;
 };
 
 export type StaffRow = {
@@ -62,6 +74,15 @@ export type Report = {
   declined: number;
   hired: number;
   avgDaysToHire: number | null;
+  probationPassed: number;
+  probationFailed: number;
+  /** Tổng chi phí đã phân bổ cho các hồ sơ trong báo cáo; null nếu không có khoản chi nào. */
+  totalCost: number | null;
+  /** Chi phí / người tuyển được, chỉ tính các nguồn có chi phí; null nếu chưa có. */
+  costPerHire: number | null;
+  /** Số hồ sơ Từ chối offer và số hồ sơ trong đó có lý do liên quan lương. */
+  declinedOffers: number;
+  declinedBySalary: number;
   /** Vòng PV đã có kết quả của các hồ sơ trong báo cáo: ứng viên đến / (đến + không đến). */
   attended: number;
   attendanceBase: number;
@@ -163,6 +184,7 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
   const countDeclined = (list: Row[]) => list.filter((x) => x.declinedOffer && x.reach < STAGE.accepted).length;
 
   const funnel = MAIN_STATUSES.map((_, i) => countReached(rows, i));
+  const { perCandidate: costByCandidate } = allocateCosts(data.sourceCosts ?? [], data.candidates);
 
   // phỏng vấn nhiều vòng (bỏ vòng đã hủy / đã ẩn; vòng chưa diễn ra chưa tính)
   const cohortIds = new Set(rows.map((x) => x.c.id));
@@ -200,7 +222,11 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
     else bySource.set(key, [x]);
   }
   const sources: SourceRow[] = [...bySource]
-    .map(([key, list]) => ({
+    .map(([key, list]) => {
+      const cost = costOf(list, costByCandidate);
+      const hired = countReached(list, STAGE.hired);
+      const passed = countReached(list, STAGE.probation);
+      return {
       source: key,
       cv: list.length,
       screened: countReached(list, STAGE.screened),
@@ -208,15 +234,21 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
       offered: countReached(list, STAGE.offered),
       accepted: countReached(list, STAGE.accepted),
       declined: countDeclined(list),
-      hired: countReached(list, STAGE.hired),
+      hired,
       avgAiScore: average(list.map((x) => x.c.aiScore).filter((s): s is number => s != null)),
-    }))
+      probationPassed: passed,
+      cost,
+      costPerCv: cost == null ? null : cost / list.length,
+      costPerHire: cost != null && hired ? cost / hired : null,
+      costPerProbationPass: cost != null && passed ? cost / passed : null,
+      };
+    })
     .sort((a, b) => b.hired - a.hired || b.cv - a.cv);
 
   /* ---- Lý do loại / từ chối ---- */
   const reasonMap = new Map<string, { status: Status; reason: string; count: number }>();
   for (const { c } of rows) {
-    if (c.status !== "Loại" && c.status !== "Từ chối offer" && c.status !== "Không nhận việc") continue;
+    if (c.status !== "Loại" && c.status !== "Từ chối offer" && c.status !== "Không nhận việc" && c.status !== "Không qua thử việc") continue;
     const reason = c.reason.trim() || "(không ghi lý do)";
     const key = `${c.status}|${reason}`;
     const item = reasonMap.get(key) ?? { status: c.status, reason, count: 0 };
@@ -225,12 +257,19 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
   }
   const reasons = [...reasonMap.values()].sort((a, b) => b.count - a.count);
 
+  const costed = sources.filter((s) => s.cost != null);
+  const totalCost = costed.length ? costed.reduce((sum, s) => sum + (s.cost ?? 0), 0) : null;
+  const costedHired = costed.reduce((sum, s) => sum + s.hired, 0);
+
+  const declined = rows.filter((x) => x.c.status === "Từ chối offer");
+
   /* ---- Theo vị trí (đợt tuyển hiện tại) ---- */
   const positions: PositionRow[] = data.jobs
     .filter((j) => !j.hidden && (!jobId || j.id === jobId))
     .map((job) => {
       const list = candidates.filter((c) => c.jobId === job.id && inCurrentWave(c, job));
-      const hired = list.filter((c) => reachOf(c, historyOf(c)) >= STAGE.hired && c.status !== "Không nhận việc").length;
+      // người nghỉ trong thử việc không còn giữ chỉ tiêu
+      const hired = list.filter((c) => reachOf(c, historyOf(c)) >= STAGE.hired && c.status !== "Không nhận việc" && c.status !== "Không qua thử việc").length;
       const left = job.deadline ? daysBetween(today, job.deadline) : null;
       return {
         job,
@@ -240,6 +279,8 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
         hired,
         done: (job.headcount || 0) > 0 && hired >= job.headcount,
         daysLeft: left == null ? null : Math.round(left),
+        expectedMedian: median(list.map((c) => c.expectedSalaryValue).filter((v): v is number => v != null)),
+        offerMedian: median(list.map((c) => c.offerSalaryValue).filter((v): v is number => v != null)),
       };
     })
     .filter((p) => p.job.status !== "Đã đóng" || p.cv > 0);
@@ -301,6 +342,12 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
     declined: countDeclined(rows),
     hired: funnel[STAGE.hired],
     avgDaysToHire: average(daysToHire),
+    probationPassed: funnel[STAGE.probation],
+    probationFailed: rows.filter((x) => x.c.status === "Không qua thử việc").length,
+    totalCost,
+    costPerHire: totalCost != null && costedHired ? totalCost / costedHired : null,
+    declinedOffers: declined.length,
+    declinedBySalary: declined.filter((x) => isSalaryReason(x.c.reason)).length,
     attended,
     attendanceBase: attended + noShow,
     avgRoundsPerHire: average(hiredRounds),

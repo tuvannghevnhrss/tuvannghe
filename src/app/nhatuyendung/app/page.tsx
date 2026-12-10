@@ -46,7 +46,7 @@ export default function RecruiterHomePage() {
       )}
 
       <h2 className="text-base font-semibold text-slate-900">Việc cần làm</h2>
-      <TodoPanel candidates={data.candidates} tasks={data.tasks} user={data.settings.currentUserName} />
+      <TodoPanel candidates={data.candidates} tasks={data.tasks} user={data.settings.currentUserName} probationDays={data.settings.probationDays} />
       <TasksCard tasks={data.tasks} candidates={data.candidates} staff={data.settings.staff} user={data.settings.currentUserName} />
 
       <div className="flex flex-wrap items-baseline gap-3">

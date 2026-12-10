@@ -1,16 +1,19 @@
 /** Hàm thuần cho trang Ứng viên: lọc danh sách, "Việc cần làm", số ngày ở bước hiện tại. */
-import { isActiveStatus } from "./constants";
+import { probationEndOf } from "./candidates";
+import { DEFAULT_PROBATION_DAYS, isActiveStatus } from "./constants";
 import { addDays, daysBetween, formatDate } from "./dates";
 import { normalizePhone } from "./pii";
 import type { Activity, Candidate, Status } from "./types";
 
 export const ACTIVE_FILTER = "active";
+/** Đã nhận việc, chưa có kết quả thử việc. */
+export const PROBATION_FILTER = "probation";
 
 export type CandidateFilter = {
   query: string;
   jobId: string;
   /** ACTIVE_FILTER = đang xử lý; "" = tất cả; còn lại là một trạng thái. */
-  status: Status | typeof ACTIVE_FILTER | "";
+  status: Status | typeof ACTIVE_FILTER | typeof PROBATION_FILTER | "";
   source: string;
   owner: string;
   from: string;
@@ -39,7 +42,11 @@ export function filterCandidates(candidates: Candidate[], filter: CandidateFilte
         (!filter.owner || c.owner === filter.owner) &&
         (!filter.from || c.receivedDate >= filter.from) &&
         (!filter.to || c.receivedDate <= filter.to) &&
-        (filter.status === ACTIVE_FILTER ? isActiveStatus(c.status) : !filter.status || c.status === filter.status) &&
+        (filter.status === ACTIVE_FILTER
+          ? isActiveStatus(c.status)
+          : filter.status === PROBATION_FILTER
+            ? c.status === "Đã nhận việc"
+            : !filter.status || c.status === filter.status) &&
         (!query ||
           [c.fullName, c.phone, c.email, c.id, c.skills].join(" ").toLowerCase().includes(query) ||
           (!!digits && normalizePhone(c.phone).includes(digits))),
@@ -49,7 +56,7 @@ export function filterCandidates(candidates: Candidate[], filter: CandidateFilte
 
 export type TodoGroup = { key: string; title: string; items: { candidate: Candidate; detail: string }[] };
 
-export function buildTodo(candidates: Candidate[], today: string): TodoGroup[] {
+export function buildTodo(candidates: Candidate[], today: string, probationDays = DEFAULT_PROBATION_DAYS): TodoGroup[] {
   const tomorrow = addDays(today, 1);
   const group = (
     key: string,
@@ -94,6 +101,20 @@ export function buildTodo(candidates: Candidate[], today: string): TodoGroup[] {
       (c) => c.status === "Nhận offer" && c.startDate >= today && c.startDate <= addDays(today, 7),
       (c) => formatDate(c.startDate),
       (c) => c.startDate,
+    ),
+    group(
+      "probationEnding",
+      "Sắp hết thử việc (7 ngày tới)",
+      (c) => c.status === "Đã nhận việc" && !!probationEndOf(c, probationDays) && probationEndOf(c, probationDays) >= today && probationEndOf(c, probationDays) <= addDays(today, 7),
+      (c) => `hết ${formatDate(probationEndOf(c, probationDays))}`,
+      (c) => probationEndOf(c, probationDays),
+    ),
+    group(
+      "probationOverdue",
+      "Đã hết thử việc chưa có kết quả",
+      (c) => c.status === "Đã nhận việc" && !!probationEndOf(c, probationDays) && probationEndOf(c, probationDays) < today,
+      (c) => `hết ${formatDate(probationEndOf(c, probationDays))}`,
+      (c) => probationEndOf(c, probationDays),
     ),
     group(
       "idle",

@@ -34,7 +34,8 @@ export const SHEET_COLUMNS = {
     ["KetQuaPV", "interviewResult"], ["NgayGuiOffer", "offerDate", "date"], ["MucLuongOffer", "offerSalary"],
     ["HanPhanHoi", "offerDeadline", "date"], ["NgayNhanViec", "startDate", "date"], ["LyDo", "reason"],
     ["GhiChu", "note"], ["NgayTao", "createdAt", "stamp"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
-    ["MaNguoi", "personKey"], ["LuongMongMuon", "expectedSalary"],
+    ["MaNguoi", "personKey"], ["LuongMongMuon", "expectedSalary"], ["LuongMongMuonSo", "expectedSalaryValue", "score"],
+    ["LuongOfferSo", "offerSalaryValue", "score"], ["NgayHetThuViec", "probationEndDate", "date"], ["GhiChuThuViec", "probationNote"],
   ],
   LichSu: [
     ["MaLS", "id"], ["MaUV", "candidateId"], ["ThoiGian", "at", "stamp"], ["HanhDong", "type"],
@@ -45,6 +46,10 @@ export const SHEET_COLUMNS = {
     ["GioPV", "time", "time"], ["ThoiLuongPhut", "durationMin", "int"], ["DiaDiem", "place"], ["NguoiPV", "interviewers", "names"],
     ["TrangThai", "status"], ["DiemTieuChi", "scores", "json"], ["DiemChung", "overall", "score"], ["KetLuan", "recommendation"],
     ["NhanXet", "comment"], ["SoLanDoiLich", "sequence", "int"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
+  ],
+  ChiPhi: [
+    ["MaCP", "id"], ["Nguon", "source"], ["Thang", "month"], ["MaVT", "jobId"], ["SoTien", "amount", "int"], ["GhiChu", "note"],
+    ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
   ],
   CongViec: [
     ["MaCV", "id"], ["MaUV", "candidateId"], ["TieuDe", "title"], ["NgayHen", "dueDate", "date"], ["GioHen", "dueTime", "time"],
@@ -131,6 +136,7 @@ function settingRows(settings: Settings): CellOut[][] {
     ...SETTING_KEYS.map(([key, field]) => [key, settings[field]]),
     ...LIST_KEYS.flatMap(([key, field]) => settings[field].map((v) => [key, v])),
     ["LuuNoiDungCV", settings.saveCvText ? "1" : "0"],
+    ["SoNgayThuViec", String(settings.probationDays)],
     ...Object.entries(settings.importMappings).map(([source, map]) => ["GhepCot", JSON.stringify([source, map])]),
     ...(settings.extra ?? []).map((r) => [r.type, r.value]),
   ];
@@ -149,6 +155,7 @@ export async function datasetToXlsx(data: Dataset, options: ExportOptions = {}):
   addRecords(wb, "MauTin", data.templates);
   addRecords(wb, "CongViec", data.tasks);
   addRecords(wb, "PhongVan", data.interviews);
+  addRecords(wb, "ChiPhi", data.sourceCosts);
   addSheet(wb, "CaiDat", ["Loai", "GiaTri"], settingRows(data.settings));
   if (options.cvTexts?.length) {
     addSheet(wb, "NoiDungCV", ["MaNguoi", "TenFileCV", "NgayLuu", "NoiDung"], options.cvTexts.map((c) => [c.personKey, c.fileName, c.savedAt, toCell(c.text)]));
@@ -303,6 +310,7 @@ function readSettings(wb: Workbook): Settings {
     currentUserName: "",
     saveCvText: true,
     importMappings: {},
+    probationDays: 60,
   };
   const extra: { type: string; value: string }[] = [];
   for (const { cells } of readRows(wb.getWorksheet("CaiDat"))) {
@@ -316,6 +324,11 @@ function readSettings(wb: Workbook): Settings {
       } catch {
         // dòng cấu hình hỏng: bỏ qua
       }
+      continue;
+    }
+    if (type === "SoNgayThuViec") {
+      const n = Number(value);
+      if (Number.isFinite(n) && n >= 0 && n <= 365) settings.probationDays = Math.trunc(n);
       continue;
     }
     if (type === "LuuNoiDungCV") {
@@ -351,6 +364,7 @@ export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Datase
   const templates = readRecords(wb, "MauTin", warnings);
   const tasks = readRecords(wb, "CongViec", warnings);
   const interviews = readRecords(wb, "PhongVan", warnings);
+  const sourceCosts = readRecords(wb, "ChiPhi", warnings);
 
   restrict(jobs, "status", JOB_STATUSES, "Đang tuyển", "Sheet JD", warnings);
   restrict(candidates, "status", ALL_STATUSES, "Mới", "Sheet UngVien", warnings);
@@ -371,7 +385,7 @@ export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Datase
   }
 
   // zod bỏ trường tạm __row
-  const data = datasetSchema.parse({ jobs, candidates, activities, templates, tasks, interviews, settings: readSettings(wb) });
+  const data = datasetSchema.parse({ jobs, candidates, activities, templates, tasks, interviews, sourceCosts, settings: readSettings(wb) });
   data.activities.sort(compareActivities);
   // nội dung CV chỉ có khi file được sao lưu kèm; bỏ dòng không có mã người hoặc không có chữ
   const cvTexts = readRows(wb.getWorksheet("NoiDungCV"))

@@ -19,6 +19,7 @@ export default function CompanySettings({ settings }: { settings: Settings }) {
     sources: settings.sources.join("\n"),
     staff: settings.staff.join("\n"),
     currentUserName: settings.currentUserName,
+    probationDays: String(settings.probationDays),
   });
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -31,6 +32,7 @@ export default function CompanySettings({ settings }: { settings: Settings }) {
       defaultPlace: form.defaultPlace.trim(),
       sources: toLines(form.sources),
       staff: toLines(form.staff),
+      probationDays: Math.max(0, Math.min(365, Math.trunc(Number(form.probationDays) || 0))),
     };
     // chỉ ghi phần dùng chung khi thực sự đổi, để "Tôi là" không làm máy này đè cài đặt khi gộp
     const changed = Object.entries(shared).some(
@@ -64,6 +66,9 @@ export default function CompanySettings({ settings }: { settings: Settings }) {
           </Field>
           <Field label="Nhân viên tuyển dụng (mỗi dòng 1 người)">
             <textarea rows={8} className={inputClass} value={form.staff} onChange={(e) => set("staff", e.target.value)} />
+          </Field>
+          <Field label="Số ngày thử việc mặc định">
+            <input type="number" min={0} max={365} className={inputClass} value={form.probationDays} onChange={(e) => set("probationDays", e.target.value)} />
           </Field>
           <Field label="Tôi là (ghi vào lịch sử thao tác trên máy này)">
             <input list="staff-options" className={inputClass} value={form.currentUserName} onChange={(e) => set("currentUserName", e.target.value)} />

@@ -24,7 +24,7 @@ describe("xuất Excel → nhập vào tài khoản khác", () => {
     expect(jobs).toHaveLength(3);
     expect(jobs.every((j) => /^\d{4}-\d{2}-\d{2}$/.test(j.openedAt))).toBe(true);
     // mọi hồ sơ cũ vẫn thuộc đợt hiện tại: phễu không đổi so với bản HTML
-    expect(computeReport(await store.exportAll(), {}, TODAY).funnel).toEqual([70, 29, 28, 18, 18, 7, 5, 4]);
+    expect(computeReport(await store.exportAll(), {}, TODAY).funnel).toEqual([70, 29, 28, 18, 18, 7, 5, 4, 0]);
     store.close();
   });
 

@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { FUNNEL_LABELS } from "@/lib/recruiter/constants";
 import { formatDate, formatNumber, formatPercent } from "@/lib/recruiter/dates";
 import type { Report } from "@/lib/recruiter/report";
+import { formatMoney } from "@/lib/recruiter/salary";
 import type { Job } from "@/lib/recruiter/types";
 import { Th } from "./reportCells";
 
@@ -23,6 +24,8 @@ export function KpiRow({ report: r }: { report: Report }) {
     ["Đã nhận việc", formatNumber(r.hired), `${formatPercent(r.hired, r.total)} số CV`],
     ["Thời gian tuyển TB", r.avgDaysToHire == null ? "—" : `${formatNumber(r.avgDaysToHire)} ngày`, "từ nhận CV đến đi làm"],
     ["Tỷ lệ đến phỏng vấn", formatPercent(r.attended, r.attendanceBase), r.attendanceBase ? `${r.attended} đến / ${r.attendanceBase} vòng đã hẹn` : "chưa có vòng PV nào có kết quả"],
+    ["Tỷ lệ qua thử việc", formatPercent(r.probationPassed, r.probationPassed + r.probationFailed), r.probationPassed + r.probationFailed ? `${r.probationPassed} qua / ${r.probationFailed} không qua` : "chưa có kết quả thử việc"],
+    ["Chi phí / người tuyển được", r.costPerHire == null ? "—" : `${formatMoney(r.costPerHire)} đ`, r.totalCost == null ? "chưa nhập chi phí" : `tổng chi ${formatMoney(r.totalCost)} đ`],
     ["Số vòng PV / người nhận việc", r.avgRoundsPerHire == null ? "—" : formatNumber(r.avgRoundsPerHire), "trung bình, tính người đã có vòng PV ghi nhận"],
   ];
   return (
@@ -96,6 +99,8 @@ export function SourceCard({ report: r }: { report: Report }) {
             <tr>
               <Th>Nguồn</Th><Th>CV nhận</Th><Th num>Đạt SL</Th><Th num>Đã PV</Th><Th num>Offer</Th><Th num>Nhận việc</Th>
               <Th num>CV → Đạt SL</Th><Th num>CV → Nhận việc</Th><Th num>Nhận offer</Th><Th num>Điểm AI TB</Th>
+              <Th num>Qua thử việc</Th><Th num>CV → Qua thử việc</Th>
+              <Th num>Chi phí</Th><Th num>Chi phí / CV</Th><Th num>Chi phí / nhận việc</Th><Th num>Chi phí / qua thử việc</Th>
             </tr>
           </thead>
           <tbody>
@@ -114,13 +119,19 @@ export function SourceCard({ report: r }: { report: Report }) {
                 <td className="rp-num"><b>{formatPercent(s.hired, s.cv)}</b></td>
                 <td className="rp-num">{offerRate(s.accepted, s.declined)}</td>
                 <td className="rp-num">{formatNumber(s.avgAiScore)}</td>
+                <td className="rp-num">{s.probationPassed}</td>
+                <td className="rp-num"><b>{formatPercent(s.probationPassed, s.cv)}</b></td>
+                <td className="rp-num">{formatMoney(s.cost)}</td>
+                <td className="rp-num">{formatMoney(s.costPerCv)}</td>
+                <td className="rp-num">{formatMoney(s.costPerHire)}</td>
+                <td className="rp-num">{formatMoney(s.costPerProbationPass)}</td>
               </tr>
             ))}
-            {!r.sources.length && <EmptyRow columns={10} />}
+            {!r.sources.length && <EmptyRow columns={16} />}
           </tbody>
         </table>
       </div>
-      <p className="rp-muted">“CV → Nhận việc” cho biết nguồn nào ra người thật; “Đạt SL” cho biết chất lượng CV của nguồn.</p>
+      <p className="rp-muted">“CV → Nhận việc” cho biết nguồn nào ra người thật; “Đạt SL” cho biết chất lượng CV của nguồn. Nguồn tốt là nguồn ra người ở lại: xem “CV → Qua thử việc”. Chi phí (VND) lấy từ mục Chi phí tuyển dụng trong Cài đặt, chia đều cho các CV cùng nguồn nhận trong tháng đó; “—” nghĩa là nguồn chưa có khoản chi nào (không phải 0 đồng).</p>
     </section>
   );
 }
@@ -134,7 +145,7 @@ function PositionCard({ report: r, onCloseJob }: { report: Report; onCloseJob?: 
           <thead>
             <tr>
               <Th>Vị trí</Th><Th>Trạng thái</Th><Th num>Cần tuyển</Th><Th num>Đã nhận việc</Th><Th>Hoàn thành</Th>
-              <Th num>Đang trong quy trình</Th><Th num>Tổng CV</Th><Th>Hạn tuyển</Th>
+              <Th num>Đang trong quy trình</Th><Th num>Tổng CV</Th><Th>Hạn tuyển</Th><Th num>Lương mong muốn (trung vị)</Th><Th num>Lương offer (trung vị)</Th>
             </tr>
           </thead>
           <tbody>
@@ -171,10 +182,12 @@ function PositionCard({ report: r, onCloseJob }: { report: Report; onCloseJob?: 
                       </div>
                     )}
                   </td>
+                  <td className="rp-num">{formatMoney(p.expectedMedian)}</td>
+                  <td className="rp-num">{formatMoney(p.offerMedian)}</td>
                 </tr>
               );
             })}
-            {!r.positions.length && <EmptyRow columns={8} />}
+            {!r.positions.length && <EmptyRow columns={10} />}
           </tbody>
         </table>
       </div>
@@ -195,6 +208,11 @@ function ReasonCard({ report: r }: { report: Report }) {
           {!r.reasons.length && <EmptyRow columns={3} />}
         </tbody>
       </table>
+      {r.declinedOffers > 0 && (
+        <p className="rp-muted">
+          Từ chối offer có lý do liên quan lương: <b>{r.declinedBySalary}/{r.declinedOffers}</b> ({formatPercent(r.declinedBySalary, r.declinedOffers)}).
+        </p>
+      )}
     </section>
   );
 }

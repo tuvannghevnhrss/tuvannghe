@@ -1,5 +1,6 @@
 /** Quy tắc nghiệp vụ khi thay đổi hồ sơ ứng viên — dùng chung cho mọi cài đặt RecruiterStore. */
-import { isTerminal } from "./constants";
+import { DEFAULT_PROBATION_DAYS, isTerminal } from "./constants";
+import { addDays } from "./dates";
 import type { Activity, ActivityType, Candidate, Status } from "./types";
 
 /** Thứ tự các dòng nhật ký được ghi trong cùng một giây. */
@@ -9,10 +10,11 @@ export const compareActivities = (a: Activity, b: Activity) =>
   a.at.localeCompare(b.at) || SAME_SECOND_ORDER[a.type] - SAME_SECOND_ORDER[b.type];
 
 /** Đổi trạng thái, tự điền ngày offer / ngày nhận việc và lý do. */
-export function applyStatus(candidate: Candidate, status: Status, note: string, today: string): Candidate {
+export function applyStatus(candidate: Candidate, status: Status, note: string, today: string, probationDays = DEFAULT_PROBATION_DAYS): Candidate {
   const next = { ...candidate, status };
   if (status === "Gửi offer" && !next.offerDate) next.offerDate = today;
   if (status === "Đã nhận việc" && !next.startDate) next.startDate = today;
+  if (status === "Đã nhận việc" && !next.probationEndDate && probationDays > 0) next.probationEndDate = addDays(next.startDate, probationDays);
   if (isTerminal(status) && note) next.reason = note;
   return next;
 }
@@ -50,7 +52,15 @@ const FIELD_LABELS: Partial<Record<keyof Candidate, string>> = {
   startDate: "Ngày nhận việc",
   reason: "Lý do",
   note: "Ghi chú",
+  expectedSalary: "Lương mong muốn",
+  probationEndDate: "Hạn thử việc",
+  probationNote: "Ghi chú thử việc",
 };
+
+/** Hạn thử việc: ngày đã nhập, nếu chưa có thì ngày nhận việc + số ngày thử việc mặc định; "" nếu chưa có ngày nhận việc. */
+export function probationEndOf(candidate: Pick<Candidate, "probationEndDate" | "startDate">, days = DEFAULT_PROBATION_DAYS): string {
+  return candidate.probationEndDate || (candidate.startDate && days > 0 ? addDays(candidate.startDate, days) : "");
+}
 
 export function changedFieldLabels(before: Candidate, after: Candidate): string[] {
   return (Object.keys(FIELD_LABELS) as (keyof Candidate)[])

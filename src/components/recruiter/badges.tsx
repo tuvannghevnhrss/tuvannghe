@@ -16,10 +16,12 @@ const STATUS_CLASS: Record<Status, string> = {
   "Gửi offer": "bg-orange-100 text-orange-800",
   "Nhận offer": "bg-orange-100 text-orange-800",
   "Đã nhận việc": "bg-emerald-100 text-emerald-800",
+  "Qua thử việc": "bg-emerald-200 text-emerald-900",
   "Loại": "bg-red-100 text-red-800",
   "Lưu pool": "bg-violet-100 text-violet-800",
   "Từ chối offer": "bg-red-100 text-red-800",
   "Không nhận việc": "bg-red-100 text-red-800",
+  "Không qua thử việc": "bg-red-100 text-red-800",
 };
 
 export function StatusBadge({ status }: { status: Status }) {

@@ -152,6 +152,17 @@ export function sampleData(today: string): Pick<Dataset, "jobs" | "candidates" |
       }
       if (status === "Đã nhận việc") c.startDate = date;
     }
+    // đã nhận việc: tới hạn thử việc thì có kết quả
+    if (c.status === "Đã nhận việc") {
+      c.probationEndDate = addDays(c.startDate, 30); // mẫu: thử việc 30 ngày để báo cáo gần đây có kết quả
+      if (c.probationEndDate <= today) {
+        if (r.chance(0.85)) move(c, "Qua thử việc", c.probationEndDate);
+        else {
+          c.reason = "Không đáp ứng yêu cầu công việc";
+          move(c, "Không qua thử việc", c.probationEndDate, c.reason);
+        }
+      }
+    }
   }
 
   const now = parseDate(today)!;
@@ -176,6 +187,11 @@ export function sampleData(today: string): Pick<Dataset, "jobs" | "candidates" |
   staged(5, [["Đạt sàng lọc", 4], ["Hẹn PV", 2]], { interviewDate: addDays(today, 1), interviewTime: "09:30" });
   staged(18, [["Đã PV", 9], ["Gửi offer", 6]], { offerDeadline: today, offerSalary: "15 triệu", offerDate: addDays(today, -6) });
   staged(25, [["Gửi offer", 8], ["Nhận offer", 4]], { startDate: addDays(today, 3) });
+  // sắp hết thử việc / đã hết hạn chưa có kết quả
+  staged(40, [["Đã nhận việc", 27]], { startDate: addDays(today, -27), probationEndDate: addDays(today, 3) });
+  staged(52, [["Đã nhận việc", 45]], { startDate: addDays(today, -45), probationEndDate: addDays(today, -15) });
+  staged(53, [["Đã nhận việc", 44], ["Qua thử việc", 10]], { startDate: addDays(today, -44), probationEndDate: addDays(today, -10) });
+  staged(54, [["Đã nhận việc", 46], ["Không qua thử việc", 12]], { startDate: addDays(today, -46), probationEndDate: addDays(today, -12), reason: "Không đáp ứng yêu cầu công việc" });
   staged(3, []);
   staged(4, []);
   staged(20, [["Đạt sàng lọc", 18], ["Đã liên hệ", 15]]);
@@ -183,7 +199,7 @@ export function sampleData(today: string): Pick<Dataset, "jobs" | "candidates" |
   // Mỗi vị trí mở đợt đủ muộn để số người nhận việc trong đợt hiện tại không vượt chỉ tiêu
   jobs.forEach((job, i) => {
     const own = candidates.filter((c) => c.jobId === job.id);
-    const hired = own.filter((c) => c.status === "Đã nhận việc").sort((a, b) => b.receivedDate.localeCompare(a.receivedDate));
+    const hired = own.filter((c) => c.status === "Đã nhận việc" || c.status === "Qua thử việc").sort((a, b) => b.receivedDate.localeCompare(a.receivedDate));
     const earliest = own.map((c) => c.receivedDate).sort()[0] ?? addDays(today, -MONTHS * 30);
     jobs[i] = { ...job, openedAt: hired.length > job.headcount ? addDays(hired[job.headcount].receivedDate, 1) : earliest };
   });

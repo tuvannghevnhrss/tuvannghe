@@ -48,7 +48,7 @@ describe("buildTodo", () => {
   ];
 
   it("gom đúng năm nhóm việc như bản HTML", () => {
-    const groups = Object.fromEntries(buildTodo(list, TODAY).map((g) => [g.key, g.items.map((i) => i.candidate.id)]));
+    const groups = Object.fromEntries(buildTodo(list, TODAY).filter((g) => !g.key.startsWith("probation")).map((g) => [g.key, g.items.map((i) => i.candidate.id)]));
     expect(groups).toEqual({
       interview: ["pv-nay", "pv-mai"],
       offer: ["offer"],

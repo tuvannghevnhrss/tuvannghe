@@ -3,7 +3,7 @@
  * giai đoạn 2: cloudStore (Supabase) cài đặt cùng interface này.
  */
 import type { QueueItem } from "../queue";
-import type { Activity, Candidate, CvTextRecord, Dataset, Job, MessageTemplate, Settings, Status, Task, Interview } from "../types";
+import type { Activity, Candidate, CvTextRecord, Dataset, Job, MessageTemplate, Settings, Status, Task, Interview, SourceCost } from "../types";
 
 export type Collections = {
   jobs: Job;
@@ -11,6 +11,7 @@ export type Collections = {
   templates: MessageTemplate;
   tasks: Task;
   interviews: Interview;
+  sourceCosts: SourceCost;
 };
 export type CollectionName = keyof Collections;
 

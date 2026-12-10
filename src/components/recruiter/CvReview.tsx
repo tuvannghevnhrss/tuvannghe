@@ -86,7 +86,7 @@ export default function CvReview({ item, data }: { item: QueueItem; data: Datase
   const set = <K extends keyof ReviewForm>(key: K, value: ReviewForm[K]) => queue.setForm(item.id, { [key]: value });
   const duplicates = form && item.status !== "saved" ? findDuplicates(data.candidates, form.phone, form.email).filter((c) => c.id !== item.candidateId) : [];
 
-  const input = (key: "fullName" | "phone" | "email" | "cvLink" | "reason", label: string) => (
+  const input = (key: "fullName" | "phone" | "email" | "cvLink" | "reason" | "expectedSalary", label: string) => (
     <Field label={label}>
       <input className={inputClass} value={form![key]} onChange={(e) => set(key, e.target.value)} />
     </Field>
@@ -232,6 +232,7 @@ export default function CvReview({ item, data }: { item: QueueItem; data: Datase
               </select>
             </Field>
             {input("cvLink", "Link CV (OneDrive, tùy chọn)")}
+            {input("expectedSalary", "Lương mong muốn (nếu CV ghi rõ)")}
           </div>
           <div className="grid gap-3 xl:grid-cols-3">
             {area("strengths", "Điểm mạnh")}

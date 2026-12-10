@@ -13,9 +13,9 @@ export const TODO_MAX_ROWS = 5;
 export const todoListHref = (key: string) => `/nhatuyendung/app/ung-vien?todo=${encodeURIComponent(key)}`;
 
 /** "Việc cần làm": lịch PV, offer quá hạn, CV tồn, sắp nhận việc, hồ sơ bị bỏ quên. */
-export default function TodoPanel({ candidates, tasks, user = "" }: { candidates: Candidate[]; tasks?: Task[]; user?: string }) {
+export default function TodoPanel({ candidates, tasks, user = "", probationDays }: { candidates: Candidate[]; tasks?: Task[]; user?: string; probationDays?: number }) {
   const openCandidate = useOpenCandidate();
-  const groups = buildTodo(candidates, toIsoDate(new Date()));
+  const groups = buildTodo(candidates, toIsoDate(new Date()), probationDays);
 
   return (
     <section aria-label="Việc cần làm" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">

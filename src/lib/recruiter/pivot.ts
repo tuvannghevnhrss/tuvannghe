@@ -5,6 +5,7 @@
  */
 import { ALL_STATUSES, STAGE } from "./constants";
 import { daysBetween, formatDate, parseDate, toIsoDate } from "./dates";
+import { allocateCosts, costOf } from "./costs";
 import { buildCohort, type CohortRow, type ReportFilter } from "./report";
 import type { Dataset } from "./types";
 
@@ -21,7 +22,11 @@ export const DIMENSIONS = [
 ] as const;
 export type Dimension = (typeof DIMENSIONS)[number][0];
 
-export type MetricFormat = "count" | "percent" | "days" | "score";
+export type MetricFormat = "count" | "percent" | "days" | "score" | "money";
+
+/** Dữ liệu ngoài danh sách hồ sơ mà một số chỉ số cần (chi phí đã phân bổ cho từng hồ sơ). */
+export type PivotContext = { cost: Map<string, number> };
+const NO_CONTEXT: PivotContext = { cost: new Map() };
 
 const average = (list: number[]) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
 const reached = (rows: CohortRow[], stage: number) => rows.filter((r) => r.reach >= stage).length;
@@ -33,6 +38,26 @@ export const METRICS = {
   interviewed: { label: "Đã phỏng vấn", format: "count", of: (r) => reached(r, STAGE.interviewed) },
   offered: { label: "Gửi offer", format: "count", of: (r) => reached(r, STAGE.offered) },
   hired: { label: "Đã nhận việc", format: "count", of: (r) => reached(r, STAGE.hired) },
+  probation: { label: "Qua thử việc", format: "count", of: (r) => reached(r, STAGE.probation) },
+  pctProbation: { label: "% CV → Qua thử việc", format: "percent", of: (r) => ratio(reached(r, STAGE.probation), r.length) },
+  cost: { label: "Chi phí (VND)", format: "money", of: (r, ctx = NO_CONTEXT) => costOf(r, ctx.cost) },
+  costPerCv: {
+    label: "Chi phí / CV (VND)",
+    format: "money",
+    of: (r, ctx = NO_CONTEXT) => {
+      const cost = costOf(r, ctx.cost);
+      return cost == null || !r.length ? null : cost / r.length;
+    },
+  },
+  costPerHire: {
+    label: "Chi phí / người nhận việc (VND)",
+    format: "money",
+    of: (r, ctx = NO_CONTEXT) => {
+      const cost = costOf(r, ctx.cost);
+      const hired = reached(r, STAGE.hired);
+      return cost == null || !hired ? null : cost / hired;
+    },
+  },
   pctScreened: { label: "% CV → Đạt sàng lọc", format: "percent", of: (r) => ratio(reached(r, STAGE.screened), r.length) },
   pctHired: { label: "% CV → Nhận việc", format: "percent", of: (r) => ratio(reached(r, STAGE.hired), r.length) },
   offerRate: {
@@ -59,7 +84,7 @@ export const METRICS = {
     format: "score",
     of: (r) => average(r.map((x) => x.c.aiScore).filter((s): s is number => s != null)),
   },
-} satisfies Record<string, { label: string; format: MetricFormat; of: (rows: CohortRow[]) => number | null }>;
+} satisfies Record<string, { label: string; format: MetricFormat; of: (rows: CohortRow[], ctx?: PivotContext) => number | null }>;
 export type Metric = keyof typeof METRICS;
 
 export type PivotConfig = {
@@ -104,7 +129,7 @@ function groupOf(dimension: Dimension, data: Dataset): (row: CohortRow) => Group
     case "reason":
       // chỉ tính hồ sơ đã kết thúc bằng loại / từ chối
       return ({ c }) =>
-        c.status === "Loại" || c.status === "Từ chối offer" || c.status === "Không nhận việc"
+        c.status === "Loại" || c.status === "Từ chối offer" || c.status === "Không nhận việc" || c.status === "Không qua thử việc"
           ? named(c.reason.trim(), "(không ghi lý do)")
           : null;
   }
@@ -150,11 +175,12 @@ export function buildPivot(data: Dataset, filter: ReportFilter, config: PivotCon
     cohort = cohort.filter((r) => keep(r));
   }
   const metrics: Metric[] = config.metrics.length ? config.metrics : ["cv"];
+  const ctx: PivotContext = { cost: allocateCosts(data.sourceCosts ?? [], data.candidates).perCandidate };
   const rowBuckets = bucket(cohort, config.rows, data);
   const rowTitle = DIMENSIONS.find(([key]) => key === config.rows)![1];
 
   if (!config.columns || config.columns === config.rows) {
-    const values = (rows: CohortRow[]) => metrics.map((m) => METRICS[m].of(rows));
+    const values = (rows: CohortRow[]) => metrics.map((m) => METRICS[m].of(rows, ctx));
     return {
       rowTitle,
       split: false,
@@ -170,9 +196,9 @@ export function buildPivot(data: Dataset, filter: ReportFilter, config: PivotCon
   const values = (rows: CohortRow[]) => [
     ...columnBuckets.map((col) => {
       const cell = rows.filter((r) => columnOf(r)?.key === col.key);
-      return cell.length ? metric.of(cell) : metric.format === "count" ? 0 : null;
+      return cell.length ? metric.of(cell, ctx) : metric.format === "count" ? 0 : null;
     }),
-    metric.of(rows),
+    metric.of(rows, ctx),
   ];
   return {
     rowTitle,
@@ -203,7 +229,7 @@ export async function pivotToXlsx(table: PivotTable, title: string): Promise<Arr
   const ws = wb.addWorksheet("BaoCao");
   ws.addRow([title]).font = { bold: true };
   ws.addRow([table.rowTitle, ...table.columns.map((c) => c.label)]).font = { bold: true };
-  const formats: Record<MetricFormat, string> = { count: "#,##0", percent: "0.0%", days: "0.0", score: "0.0" };
+  const formats: Record<MetricFormat, string> = { count: "#,##0", percent: "0.0%", days: "0.0", score: "0.0", money: "#,##0" };
   const lines = [...table.rows.map((r) => ({ label: r.label, values: r.values })), { label: "Tổng", values: table.totals }];
   for (const { label, values } of lines) {
     const row = ws.addRow([label, ...values]);

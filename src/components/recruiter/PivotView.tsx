@@ -21,7 +21,7 @@ import { Button, Card, Field, inputClass, useToast } from "./ui";
 import { downloadFile } from "./useBackup";
 
 export const formatMetric = (value: number | null, format: MetricFormat) =>
-  value == null ? "—" : format === "percent" ? `${formatNumber(value * 100)}%` : formatNumber(value);
+  value == null ? "—" : format === "percent" ? `${formatNumber(value * 100)}%` : format === "money" ? Math.round(value).toLocaleString("vi-VN") : formatNumber(value);
 
 const PRESETS: [string, PivotConfig][] = [
   ["Hiệu quả theo nguồn", { rows: "source", columns: "", metrics: ["cv", "screened", "hired", "pctHired"] }],

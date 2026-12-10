@@ -2,6 +2,7 @@
 
 import AiSettings from "@/components/recruiter/AiSettings";
 import CompanySettings from "@/components/recruiter/CompanySettings";
+import CostSettings from "@/components/recruiter/CostSettings";
 import DataSettings from "@/components/recruiter/DataSettings";
 import TemplateSettings from "@/components/recruiter/TemplateSettings";
 import { useRecruiterData } from "@/lib/recruiter/store/useRecruiter";
@@ -18,6 +19,7 @@ export default function RecruiterSettingsPage() {
         <AiSettings />
       </div>
       <TemplateSettings templates={data.templates} />
+      <CostSettings data={data} />
       <DataSettings />
     </>
   );

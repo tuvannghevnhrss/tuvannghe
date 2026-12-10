@@ -70,8 +70,14 @@ export type Candidate = Entity & {
   offerSalary: string;
   offerDeadline: string;
   startDate: string;
+  /** Hạn thử việc; trống thì tính từ ngày nhận việc + số ngày thử việc mặc định. */
+  probationEndDate: string;
+  probationNote: string;
   /** Mức lương ứng viên mong muốn, chữ như ứng viên/CV ghi (vd "15-18 triệu"). */
   expectedSalary: string;
+  /** Số tiền VND/tháng tự tách từ chuỗi lương; null nếu không tách được. */
+  expectedSalaryValue: number | null;
+  offerSalaryValue: number | null;
   reason: string;
   note: string;
   createdAt: string;
@@ -100,6 +106,17 @@ export type Interview = Entity & {
   comment: string;
   /** Tăng mỗi lần đổi lịch / hủy, để file .ics cập nhật đúng sự kiện cũ. */
   sequence: number;
+};
+
+/** Khoản chi tuyển dụng của một nguồn trong một tháng (có thể gắn một vị trí). */
+export type SourceCost = Entity & {
+  source: string;
+  /** YYYY-MM */
+  month: string;
+  jobId: string;
+  /** VND */
+  amount: number;
+  note: string;
 };
 
 /** Việc cần làm / nhắc gọi lại; có thể gắn với một ứng viên. */
@@ -148,6 +165,8 @@ export type Settings = {
   currentUserName: string;
   /** Lưu nội dung chữ của CV trong trình duyệt để chấm lại cho vị trí khác. */
   saveCvText: boolean;
+  /** Số ngày thử việc mặc định. */
+  probationDays: number;
   /** Bộ ghép cột khi nhập từ Excel/CSV, theo tên nguồn: trường → tên cột. */
   importMappings: Record<string, Record<string, string>>;
   /** Dòng cấu hình lạ trong sheet CaiDat. */
@@ -170,5 +189,6 @@ export type Dataset = {
   templates: MessageTemplate[];
   tasks: Task[];
   interviews: Interview[];
+  sourceCosts: SourceCost[];
   settings: Settings;
 };

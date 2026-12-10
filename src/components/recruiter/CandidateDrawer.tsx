@@ -7,6 +7,7 @@ import { safeLink } from "@/lib/recruiter/candidateViews";
 import { ACTIVITY_LABELS, ALL_STATUSES } from "@/lib/recruiter/constants";
 import { formatDateTime } from "@/lib/recruiter/dates";
 import { formatDate } from "@/lib/recruiter/dates";
+import { formatMoney, offerDeltaPercent, parseSalary } from "@/lib/recruiter/salary";
 import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Activity, Candidate, Dataset, Status } from "@/lib/recruiter/types";
 import { GradeBadge, StatusBadge } from "./badges";
@@ -37,7 +38,7 @@ type TextField = {
 }[keyof Candidate];
 
 /** Trạng thái nên ghi lý do để báo cáo chính xác. */
-const NEEDS_REASON: Status[] = ["Loại", "Từ chối offer", "Không nhận việc"];
+const NEEDS_REASON: Status[] = ["Loại", "Từ chối offer", "Không nhận việc", "Không qua thử việc"];
 
 function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Dataset; onClose: () => void }) {
   const store = useRecruiterStore();
@@ -246,7 +247,13 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
             {input("offerSalary", "Mức lương offer")}
             {input("offerDeadline", "Hạn phản hồi offer", "date")}
             {input("startDate", "Ngày nhận việc", "date")}
+            {input("probationEndDate", "Hạn thử việc", "date")}
+            {input("probationNote", "Ghi chú thử việc")}
           </div>
+          <SalaryCompare expected={value("expectedSalary")} offer={value("offerSalary")} />
+          {candidate.status === "Đã nhận việc" && !value("probationEndDate") && (
+            <p className="text-xs text-slate-500">Chưa nhập hạn thử việc: hệ thống tính từ ngày nhận việc + {data.settings.probationDays} ngày.</p>
+          )}
           {input("reason", "Lý do loại / từ chối")}
           {area("note", "Ghi chú chung")}
           {area("hrNote", "Nhận xét HR")}
@@ -278,6 +285,21 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Offer so với lương mong muốn (tách số từ chữ đang nhập). */
+function SalaryCompare({ expected, offer }: { expected: string; offer: string }) {
+  const e = parseSalary(expected);
+  const o = parseSalary(offer);
+  if (!expected.trim() && !offer.trim()) return null;
+  const delta = offerDeltaPercent(e, o);
+  return (
+    <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+      {delta != null
+        ? <>Offer so với mong muốn: <b className={delta < 0 ? "text-red-700" : "text-emerald-700"}>{delta > 0 ? "+" : ""}{delta}%</b> ({formatMoney(e)} → {formatMoney(o)} đ/tháng)</>
+        : "Chưa so sánh được: cần cả lương mong muốn và lương offer ở dạng đọc được (vd 15 triệu, 15-18tr, 15.000.000)."}
+    </p>
   );
 }
 
