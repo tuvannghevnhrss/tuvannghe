@@ -86,6 +86,18 @@ export const templateSchema = z.object({
   moveToStatus: statusOrEmpty.default(""),
 });
 
+export const taskSchema = z.object({
+  ...entity,
+  candidateId: text,
+  title: text,
+  dueDate: text,
+  dueTime: text,
+  done: z.boolean().default(false),
+  doneAt: text,
+  assignee: text,
+  createdBy: text,
+});
+
 export const settingsSchema = z.object({
   companyName: text,
   contactPhone: text,
@@ -103,6 +115,7 @@ export const datasetSchema = z.object({
   candidates: z.array(candidateSchema),
   activities: z.array(activitySchema),
   templates: z.array(templateSchema),
+  tasks: z.array(taskSchema).default([]),
   settings: settingsSchema,
 });
 

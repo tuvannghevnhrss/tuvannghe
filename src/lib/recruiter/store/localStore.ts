@@ -7,8 +7,8 @@ import { fillOpenedAt, withOpenedAt } from "../jobs";
 import { fillPersonKeys, personKeyOf, withPersonKeys } from "../people";
 import type { QueueItem } from "../queue";
 import { mergeDatasets } from "../merge";
-import { activitySchema, candidateSchema, datasetSchema, jobSchema, settingsSchema, templateSchema } from "../schema";
-import type { Activity, Candidate, CvTextRecord, Dataset, Job, Settings } from "../types";
+import { activitySchema, candidateSchema, datasetSchema, jobSchema, settingsSchema, taskSchema, templateSchema } from "../schema";
+import type { Activity, Candidate, CvTextRecord, Dataset, Job, Settings, Task } from "../types";
 import type { BulkUndo } from "./RecruiterStore";
 import type { CollectionName, Collections, Draft, ImportMode, RecruiterStore, StoreMeta, UpsertOptions } from "./RecruiterStore";
 
@@ -21,18 +21,19 @@ interface RecruiterDB extends DBSchema {
   kv: { key: string; value: unknown };
   /** Hàng chờ phân tích CV (xem RecruiterStore.queue). */
   cvQueue: { key: string; value: QueueItem };
+  tasks: { key: string; value: Task };
   /** Nội dung chữ của CV theo người (xem RecruiterStore.cvTexts). */
   cvTexts: { key: string; value: CvTextRecord };
 }
 
-type StoreName = "jobs" | "candidates" | "templates" | "activities" | "kv" | "cvTexts";
+type StoreName = "jobs" | "candidates" | "templates" | "activities" | "kv" | "tasks" | "cvTexts";
 /** Các kho thuộc dữ liệu tuyển dụng: nhập "Thay thế" xóa và nạp lại những kho này. */
-const ALL_STORES: StoreName[] = ["jobs", "candidates", "templates", "activities", "kv"];
+const ALL_STORES: StoreName[] = ["jobs", "candidates", "templates", "activities", "kv", "tasks"];
 /** Kho mở trong mỗi giao dịch ghi; cvTexts có mặt để đổi khóa người cùng lúc với hồ sơ nhưng không bị "Thay thế" xóa. */
 const TX_STORES: StoreName[] = [...ALL_STORES, "cvTexts"];
 type WriteTx = IDBPTransaction<RecruiterDB, StoreName[], "readwrite">;
 
-const SCHEMAS = { jobs: jobSchema, candidates: candidateSchema, templates: templateSchema } as const;
+const SCHEMAS = { jobs: jobSchema, candidates: candidateSchema, templates: templateSchema, tasks: taskSchema } as const;
 
 export const databaseName = (userId: string) => `tvn-recruiter-${userId}`;
 
@@ -46,7 +47,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
   if (!userId) throw new Error("Thiếu user id");
   const name = databaseName(userId);
 
-  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 4, {
+  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 5, {
     async upgrade(database, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         database.createObjectStore("jobs", { keyPath: "id" });
@@ -64,6 +65,8 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       }
       // v3: hàng chờ phân tích CV
       if (oldVersion < 3) database.createObjectStore("cvQueue", { keyPath: "id" });
+      // v5: việc cần làm / nhắc gọi lại
+      if (oldVersion < 5) database.createObjectStore("tasks", { keyPath: "id" });
       // v4: kho ứng viên — khóa người cho hồ sơ cũ và kho nội dung CV
       if (oldVersion < 4) {
         database.createObjectStore("cvTexts", { keyPath: "personKey" });
@@ -121,21 +124,23 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       ...data.jobs.map((r) => tx.objectStore("jobs").put(r)),
       ...data.candidates.map((r) => tx.objectStore("candidates").put(r)),
       ...data.templates.map((r) => tx.objectStore("templates").put(r)),
+      ...data.tasks.map((r) => tx.objectStore("tasks").put(r)),
       ...data.activities.map((r) => tx.objectStore("activities").put(r)),
       tx.objectStore("kv").put(data.settings, "settings"),
     ]);
   }
 
   async function readDataset(tx: WriteTx): Promise<Dataset> {
-    const [jobs, candidates, templates, activities, settings] = await Promise.all([
+    const [jobs, candidates, templates, tasks, activities, settings] = await Promise.all([
       tx.objectStore("jobs").getAll(),
       tx.objectStore("candidates").getAll(),
       tx.objectStore("templates").getAll(),
+      tx.objectStore("tasks").getAll(),
       tx.objectStore("activities").getAll(),
       readSettings(tx),
     ]);
     activities.sort(compareActivities);
-    return { jobs, candidates, templates, activities, settings };
+    return { jobs, candidates, templates, tasks, activities, settings };
   }
 
   async function log(tx: WriteTx, entry: Omit<Activity, "id" | "at" | "by">): Promise<Activity> {
@@ -255,7 +260,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
     }
   }
 
-  async function saveRecord<K extends "jobs" | "templates">(tx: WriteTx, collection: K, draft: Draft<K>): Promise<Collections[K]> {
+  async function saveRecord<K extends "jobs" | "templates" | "tasks">(tx: WriteTx, collection: K, draft: Draft<K>): Promise<Collections[K]> {
     const store = tx.objectStore(collection);
     const existing = draft.id ? await store.get(draft.id) : undefined;
     let record = SCHEMAS[collection].parse({
@@ -264,6 +269,17 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       id: draft.id || newId(),
       updatedAt: timestamp(),
     }) as Collections[K];
+    if (collection === "tasks") {
+      let task = record as Task;
+      if (!existing) {
+        const me = (await readSettings(tx)).currentUserName;
+        task = { ...task, createdBy: task.createdBy || me, assignee: task.assignee || task.createdBy || me };
+      }
+      // hoàn thành / mở lại việc: tự ghi hoặc xóa thời điểm hoàn thành
+      if (task.done && !task.doneAt) task = { ...task, doneAt: timestamp() };
+      if (!task.done && task.doneAt) task = { ...task, doneAt: "" };
+      record = task as Collections[K];
+    }
     // vị trí mới: đợt tuyển bắt đầu từ hôm nay nếu chưa chọn ngày
     if (collection === "jobs" && !(record as Job).openedAt) record = { ...record, openedAt: today() };
     await store.put(record);
@@ -330,7 +346,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
         const saved =
           collection === "candidates"
             ? await saveCandidate(tx, draft as Draft<"candidates">, options.note ?? "", options.createdContent)
-            : await saveRecord(tx, collection as "jobs" | "templates", draft as Draft<"jobs" | "templates">);
+            : await saveRecord(tx, collection as "jobs" | "templates" | "tasks", draft as Draft<"jobs" | "templates" | "tasks">);
         await touch(tx);
         return saved as Collections[K];
       });

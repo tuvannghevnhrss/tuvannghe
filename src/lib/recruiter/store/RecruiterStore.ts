@@ -3,12 +3,13 @@
  * giai đoạn 2: cloudStore (Supabase) cài đặt cùng interface này.
  */
 import type { QueueItem } from "../queue";
-import type { Activity, Candidate, CvTextRecord, Dataset, Job, MessageTemplate, Settings, Status } from "../types";
+import type { Activity, Candidate, CvTextRecord, Dataset, Job, MessageTemplate, Settings, Status, Task } from "../types";
 
 export type Collections = {
   jobs: Job;
   candidates: Candidate;
   templates: MessageTemplate;
+  tasks: Task;
 };
 export type CollectionName = keyof Collections;
 
@@ -86,7 +87,7 @@ export interface RecruiterStore {
 
   listActivities(candidateId?: string): Promise<Activity[]>;
   /** Ghi chú nhanh hoặc "đã gửi tin"; đồng thời cập nhật updatedAt của hồ sơ. */
-  addActivity(input: { candidateId: string; type: "message" | "note"; content: string }): Promise<Activity>;
+  addActivity(input: { candidateId: string; type: "message" | "note" | "contact"; content: string }): Promise<Activity>;
 
   getSettings(): Promise<Settings>;
   saveSettings(patch: Partial<Settings>): Promise<Settings>;

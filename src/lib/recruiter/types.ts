@@ -73,6 +73,20 @@ export type Candidate = Entity & {
   createdAt: string;
 };
 
+/** Việc cần làm / nhắc gọi lại; có thể gắn với một ứng viên. */
+export type Task = Entity & {
+  candidateId: string;
+  title: string;
+  /** Ngày hẹn (YYYY-MM-DD), có thể để trống. */
+  dueDate: string;
+  dueTime: string;
+  done: boolean;
+  doneAt: string;
+  /** Người thực hiện. */
+  assignee: string;
+  createdBy: string;
+};
+
 /** Nhật ký: chỉ thêm, không sửa. */
 export type Activity = {
   id: string;
@@ -123,5 +137,6 @@ export type Dataset = {
   candidates: Candidate[];
   activities: Activity[];
   templates: MessageTemplate[];
+  tasks: Task[];
   settings: Settings;
 };

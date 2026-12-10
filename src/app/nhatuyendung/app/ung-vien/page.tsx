@@ -54,7 +54,7 @@ function Candidates() {
 
   return (
     <>
-      <TodoPanel candidates={data.candidates} />
+      <TodoPanel candidates={data.candidates} tasks={data.tasks} user={data.settings.currentUserName} />
 
       <Card>
         {todo ? (

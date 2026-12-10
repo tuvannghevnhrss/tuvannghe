@@ -60,8 +60,9 @@ describe("excel", () => {
   it("giữ đúng tên sheet và thứ tự cột của bản HTML", async () => {
     const original = await load(demo());
     const exported = await load(await datasetToXlsx(dataset()));
-    expect(exported.worksheets.map((w) => w.name)).toEqual(original.worksheets.map((w) => w.name));
-    for (const name of Object.keys(SHEET_COLUMNS)) {
+    // các sheet có trong bản HTML giữ nguyên tên và thứ tự; CongViec là sheet thêm của vòng 3
+    expect(exported.worksheets.map((w) => w.name).filter((n) => n !== "CongViec")).toEqual(original.worksheets.map((w) => w.name));
+    for (const name of Object.keys(SHEET_COLUMNS).filter((n) => n !== "CongViec")) {
       const expected = headers(original, name);
       expect(headers(exported, name).slice(0, expected.length)).toEqual(expected);
     }

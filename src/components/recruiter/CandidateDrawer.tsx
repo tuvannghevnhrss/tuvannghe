@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/recruiter/dates";
 import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Activity, Candidate, Dataset, Status } from "@/lib/recruiter/types";
 import { GradeBadge, StatusBadge } from "./badges";
+import ContactBlock from "./ContactBlock";
 import { DateInput, TimeInput } from "./DateInput";
 import Modal from "./Modal";
 import { Button, Field, inputClass, useToast } from "./ui";
@@ -216,6 +217,8 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
               </ul>
             </div>
           )}
+
+          <ContactBlock candidate={candidate} data={data} />
 
           <h3 className={heading}>Phỏng vấn</h3>
           <div className="grid gap-3 sm:grid-cols-2">

@@ -25,6 +25,7 @@ export function defaultDataset(today: string): Dataset {
     candidates: [],
     activities: [],
     templates: defaultTemplates(),
+    tasks: [],
     settings: {
       companyName: "Công ty ABC",
       contactPhone: "",

@@ -40,6 +40,11 @@ export const SHEET_COLUMNS = {
     ["MaLS", "id"], ["MaUV", "candidateId"], ["ThoiGian", "at", "stamp"], ["HanhDong", "type"],
     ["TuTrangThai", "fromStatus"], ["DenTrangThai", "toStatus"], ["NoiDung", "content"], ["NguoiThucHien", "by"],
   ],
+  CongViec: [
+    ["MaCV", "id"], ["MaUV", "candidateId"], ["TieuDe", "title"], ["NgayHen", "dueDate", "date"], ["GioHen", "dueTime", "time"],
+    ["HoanThanh", "done", "flag"], ["NgayHoanThanh", "doneAt", "stamp"], ["NguoiThucHien", "assignee"], ["NguoiTao", "createdBy"],
+    ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
+  ],
   MauTin: [
     ["MaMau", "id"], ["TenMau", "name"], ["Kenh", "channel"], ["TieuDe", "subject"], ["NoiDung", "body"],
     ["ChuyenTrangThai", "moveToStatus"], ["An", "hidden", "flag"], ["CapNhat", "updatedAt", "stamp"],
@@ -133,6 +138,7 @@ export async function datasetToXlsx(data: Dataset, options: ExportOptions = {}):
   addRecords(wb, "UngVien", data.candidates);
   addRecords(wb, "LichSu", data.activities);
   addRecords(wb, "MauTin", data.templates);
+  addRecords(wb, "CongViec", data.tasks);
   addSheet(wb, "CaiDat", ["Loai", "GiaTri"], settingRows(data.settings));
   if (options.cvTexts?.length) {
     addSheet(wb, "NoiDungCV", ["MaNguoi", "TenFileCV", "NgayLuu", "NoiDung"], options.cvTexts.map((c) => [c.personKey, c.fileName, c.savedAt, toCell(c.text)]));
@@ -313,6 +319,7 @@ export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Datase
   const candidates = readRecords(wb, "UngVien", warnings);
   const activities = readRecords(wb, "LichSu", warnings);
   const templates = readRecords(wb, "MauTin", warnings);
+  const tasks = readRecords(wb, "CongViec", warnings);
 
   restrict(jobs, "status", JOB_STATUSES, "Đang tuyển", "Sheet JD", warnings);
   restrict(candidates, "status", ALL_STATUSES, "Mới", "Sheet UngVien", warnings);
@@ -330,7 +337,7 @@ export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Datase
   }
 
   // zod bỏ trường tạm __row
-  const data = datasetSchema.parse({ jobs, candidates, activities, templates, settings: readSettings(wb) });
+  const data = datasetSchema.parse({ jobs, candidates, activities, templates, tasks, settings: readSettings(wb) });
   data.activities.sort(compareActivities);
   // nội dung CV chỉ có khi file được sao lưu kèm; bỏ dòng không có mã người hoặc không có chữ
   const cvTexts = readRows(wb.getWorksheet("NoiDungCV"))

@@ -36,6 +36,7 @@ export function mergeDatasets(base: Dataset, local: Dataset, options: MergeOptio
     jobs: mergeById(base.jobs, local.jobs),
     candidates: mergeById(base.candidates, local.candidates),
     templates: mergeById(base.templates, local.templates),
+    tasks: mergeById(base.tasks, local.tasks),
     activities: mergeActivities(base.activities, local.activities),
     // "Tôi là" luôn là của máy này
     settings: { ...settings, currentUserName: local.settings.currentUserName },

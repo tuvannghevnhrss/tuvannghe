@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { buildTodo } from "@/lib/recruiter/candidateViews";
 import { toIsoDate } from "@/lib/recruiter/dates";
-import type { Candidate } from "@/lib/recruiter/types";
+import type { Candidate, Task } from "@/lib/recruiter/types";
 import { useOpenCandidate } from "./CandidateDrawer";
+import { TaskBox } from "./TasksCard";
 
 /** Mỗi ô chỉ hiện số dòng này; còn lại mở sang danh sách Ứng viên đã lọc sẵn. */
 export const TODO_MAX_ROWS = 5;
@@ -12,12 +13,13 @@ export const TODO_MAX_ROWS = 5;
 export const todoListHref = (key: string) => `/nhatuyendung/app/ung-vien?todo=${encodeURIComponent(key)}`;
 
 /** "Việc cần làm": lịch PV, offer quá hạn, CV tồn, sắp nhận việc, hồ sơ bị bỏ quên. */
-export default function TodoPanel({ candidates }: { candidates: Candidate[] }) {
+export default function TodoPanel({ candidates, tasks, user = "" }: { candidates: Candidate[]; tasks?: Task[]; user?: string }) {
   const openCandidate = useOpenCandidate();
   const groups = buildTodo(candidates, toIsoDate(new Date()));
 
   return (
-    <section aria-label="Việc cần làm" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <section aria-label="Việc cần làm" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      {tasks && <TaskBox tasks={tasks} user={user} candidates={candidates} />}
       {groups.map((group) => {
         const more = group.items.length - TODO_MAX_ROWS;
         return (

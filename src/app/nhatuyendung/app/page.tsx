@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FunnelCard, KpiRow, SourceCard } from "@/components/recruiter/ReportView";
 import SampleData from "@/components/recruiter/SampleData";
+import TasksCard from "@/components/recruiter/TasksCard";
 import TodoPanel from "@/components/recruiter/TodoPanel";
 import { Card } from "@/components/recruiter/ui";
 import { formatDate, toIsoDate } from "@/lib/recruiter/dates";
@@ -45,7 +46,8 @@ export default function RecruiterHomePage() {
       )}
 
       <h2 className="text-base font-semibold text-slate-900">Việc cần làm</h2>
-      <TodoPanel candidates={data.candidates} />
+      <TodoPanel candidates={data.candidates} tasks={data.tasks} user={data.settings.currentUserName} />
+      <TasksCard tasks={data.tasks} candidates={data.candidates} staff={data.settings.staff} user={data.settings.currentUserName} />
 
       <div className="flex flex-wrap items-baseline gap-3">
         <h2 className="text-base font-semibold text-slate-900">Tình hình tuyển dụng</h2>

@@ -38,6 +38,7 @@ export default function GuidePage() {
           <li><App to="/ung-vien">Ứng viên</App>: bấm vào một người để đổi trạng thái, nhập lịch phỏng vấn, offer. Kanban cho phép kéo thả.</li>
           <li>Làm việc với nhiều người cùng lúc: tick ô đầu dòng (hoặc “Chọn tất cả … đang lọc”), rồi dùng thanh hành động: đổi trạng thái, phân công, ẩn, soạn tin cho nhóm, xuất Excel. Sau mỗi thao tác có nút “Hoàn tác” trong 10 giây.</li>
           <li><App to="/kho-ung-vien">Kho ứng viên</App>: mỗi người một dòng, gộp các lần ứng tuyển theo SĐT (hoặc email). Mặc định hiện người đã loại, lưu pool hoặc từ chối offer; bấm “Ứng tuyển vị trí mới” để tạo hồ sơ cho vị trí khác, hoặc chấm lại bằng nội dung CV đã lưu mà không cần tải lại file.</li>
+          <li>Gọi điện cho ứng viên: trong hồ sơ, mục “Kết quả liên hệ” có 4 nút nhanh (Không nghe máy, Hẹn gọi lại, Đã trao đổi, Sai số). Hai nút đầu hỏi ngày gọi lại và tự tạo việc “Gọi lại …”; không nghe máy 3 lần liên tiếp thì hệ thống gợi ý chuyển sang “Loại – Không liên lạc được”. Việc của bạn đến hạn hiện ở ô “Việc hôm nay / quá hạn” trên trang Tổng quan, tick để hoàn thành; cũng tạo được việc tự do ở thẻ “Việc cần làm của nhóm”.</li>
           <li><App to="/tin-nhan">Tin nhắn</App>: chọn ứng viên và mẫu, gửi qua email hoặc Zalo của bạn, rồi bấm “Đánh dấu đã gửi”.</li>
           <li><App to="/bao-cao">Báo cáo</App>: chọn kỳ, xem phễu và nguồn hiệu quả, xuất HTML hoặc in PDF gửi quản lý. Tab “Tự dựng bảng” cho chọn cách nhóm và chỉ số; tab “So sánh kỳ” đối chiếu với kỳ trước hoặc cùng kỳ năm trước.</li>
         </ol>
