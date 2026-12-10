@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import BulkActions from "@/components/recruiter/BulkActions";
 import CandidateTable from "@/components/recruiter/CandidateTable";
 import { DateInput } from "@/components/recruiter/DateInput";
 import KanbanBoard from "@/components/recruiter/KanbanBoard";
@@ -20,6 +21,7 @@ function Candidates() {
   const { data } = useRecruiterData();
   const [view, setView] = useState<"table" | "kanban">("table");
   const [filter, setFilter] = useState<CandidateFilter>(DEFAULT_FILTER);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   if (!data) return <p className="text-sm text-slate-500">Đang tải…</p>;
 
@@ -30,6 +32,14 @@ function Candidates() {
   const list = todo
     ? todo.items.map((i) => i.candidate)
     : filterCandidates(data.candidates, view === "kanban" ? { ...filter, status: "" } : filter);
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  // chỉ tính các hồ sơ còn tồn tại (có thể đã bị ẩn từ nơi khác)
+  const chosen = data.candidates.filter((c) => selected.has(c.id));
   const sources = unique([...data.settings.sources, ...data.candidates.map((c) => c.source)]);
   const owners = unique([...data.settings.staff, ...data.candidates.map((c) => c.owner)]);
 
@@ -84,6 +94,9 @@ function Candidates() {
 
         <div className="my-3 flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-600">{list.length} ứng viên</span>
+          {view === "table" && !!list.length && (
+            <Button size="sm" onClick={() => setSelected(new Set(list.map((c) => c.id)))}>Chọn tất cả {list.length} ứng viên đang lọc</Button>
+          )}
           {!todo && <Button size="sm" onClick={() => setFilter(DEFAULT_FILTER)}>Xóa bộ lọc</Button>}
           <span className="flex-1" />
           <div role="group" aria-label="Chế độ xem" className="flex gap-1">
@@ -103,11 +116,12 @@ function Candidates() {
         ) : view === "kanban" ? (
           <KanbanBoard candidates={list} />
         ) : list.length ? (
-          <CandidateTable candidates={list} activities={data.activities} />
+          <CandidateTable candidates={list} activities={data.activities} selection={{ ids: selected, toggle }} />
         ) : (
           <p className="text-sm text-slate-500">Không có ứng viên phù hợp bộ lọc. Thử chọn trạng thái “Tất cả” hoặc bấm Xóa bộ lọc.</p>
         )}
       </Card>
+      <BulkActions chosen={chosen} data={data} onClear={() => setSelected(new Set())} />
     </>
   );
 }

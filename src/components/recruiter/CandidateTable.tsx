@@ -12,7 +12,9 @@ const PAGE_SIZE = 100;
 const HEADERS = ["Họ tên", "Vị trí", "Nguồn", "Điểm", "Trạng thái", "Ở bước này", "Nhận CV", "Lịch PV", "Phụ trách"];
 
 /** Bảng trên màn hình rộng, danh sách thẻ trên điện thoại. */
-export default function CandidateTable({ candidates, activities }: { candidates: Candidate[]; activities: Activity[] }) {
+export type Selection = { ids: Set<string>; toggle: (id: string) => void };
+
+export default function CandidateTable({ candidates, activities, selection }: { candidates: Candidate[]; activities: Activity[]; selection?: Selection }) {
   const openCandidate = useOpenCandidate();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const history = groupByCandidate(activities);
@@ -29,6 +31,7 @@ export default function CandidateTable({ candidates, activities }: { candidates:
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-xs text-slate-500">
+              {selection && <th className="w-8 p-2"><span className="sr-only">Chọn</span></th>}
               {HEADERS.map((h) => <th key={h} className="p-2 font-semibold">{h}</th>)}
             </tr>
           </thead>
@@ -36,6 +39,11 @@ export default function CandidateTable({ candidates, activities }: { candidates:
             {shown.map((c) => (
               // bấm cả dòng để mở; bàn phím dùng nút ở cột họ tên
               <tr key={c.id} onClick={() => openCandidate(c.id)} className="cursor-pointer border-b border-slate-100 align-top hover:bg-blue-50/50">
+                {selection && (
+                  <td className="p-2" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Chọn ${c.fullName}`} checked={selection.ids.has(c.id)} onChange={() => selection.toggle(c.id)} />
+                  </td>
+                )}
                 <td className="p-2">
                   <button type="button" className="text-left font-medium text-slate-900 hover:underline">{c.fullName}</button>
                   <div className="text-xs text-slate-500">{c.phone}</div>
@@ -56,7 +64,10 @@ export default function CandidateTable({ candidates, activities }: { candidates:
 
       <ul className="space-y-2 md:hidden">
         {shown.map((c) => (
-          <li key={c.id}>
+          <li key={c.id} className="flex items-start gap-2">
+            {selection && (
+              <input type="checkbox" className="mt-4" aria-label={`Chọn ${c.fullName}`} checked={selection.ids.has(c.id)} onChange={() => selection.toggle(c.id)} />
+            )}
             <button type="button" onClick={() => openCandidate(c.id)} className="w-full rounded-lg border border-slate-200 p-3 text-left">
               <span className="flex items-start justify-between gap-2">
                 <span className="min-w-0 break-words text-sm font-medium text-slate-900">{c.fullName}</span>

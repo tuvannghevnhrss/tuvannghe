@@ -3,7 +3,7 @@
  * giai đoạn 2: cloudStore (Supabase) cài đặt cùng interface này.
  */
 import type { QueueItem } from "../queue";
-import type { Activity, Candidate, CvTextRecord, Dataset, Job, MessageTemplate, Settings } from "../types";
+import type { Activity, Candidate, CvTextRecord, Dataset, Job, MessageTemplate, Settings, Status } from "../types";
 
 export type Collections = {
   jobs: Job;
@@ -56,6 +56,20 @@ export interface CvTextStorage {
   clear(): Promise<void>;
 }
 
+/** Thay đổi áp dụng chung cho nhiều hồ sơ cùng lúc. */
+export type BulkChange = {
+  status?: Status;
+  /** Lý do / ghi chú chung cho lần đổi trạng thái. */
+  note?: string;
+  owner?: string;
+  hidden?: boolean;
+  /** Nội dung tin đã gửi, theo từng hồ sơ (id → nội dung); ghi thành dòng "Gửi tin". */
+  messages?: Record<string, string>;
+};
+
+/** Đủ thông tin để hoàn tác một thao tác hàng loạt. */
+export type BulkUndo = { before: Candidate[]; activityIds: string[] };
+
 export interface RecruiterStore {
   readonly queue: QueueStorage;
   readonly cvTexts: CvTextStorage;
@@ -65,6 +79,10 @@ export interface RecruiterStore {
   /** Với candidates: tự ghi nhật ký tạo hồ sơ, sửa thông tin và đổi trạng thái. */
   upsert<K extends CollectionName>(name: K, draft: Draft<K>, options?: UpsertOptions): Promise<Collections[K]>;
   softDelete(name: CollectionName, id: string): Promise<void>;
+  /** Áp dụng một thay đổi cho nhiều hồ sơ trong một giao dịch, ghi nhật ký từng hồ sơ. count = số hồ sơ thật sự đổi. */
+  bulkUpdate(ids: string[], change: BulkChange): Promise<{ count: number; undo: BulkUndo }>;
+  /** Khôi phục các hồ sơ về bản trước thao tác và xóa các dòng nhật ký thao tác đã tạo. */
+  undoBulk(undo: BulkUndo): Promise<void>;
 
   listActivities(candidateId?: string): Promise<Activity[]>;
   /** Ghi chú nhanh hoặc "đã gửi tin"; đồng thời cập nhật updatedAt của hồ sơ. */

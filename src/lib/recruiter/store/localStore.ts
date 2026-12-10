@@ -9,6 +9,7 @@ import type { QueueItem } from "../queue";
 import { mergeDatasets } from "../merge";
 import { activitySchema, candidateSchema, datasetSchema, jobSchema, settingsSchema, templateSchema } from "../schema";
 import type { Activity, Candidate, CvTextRecord, Dataset, Job, Settings } from "../types";
+import type { BulkUndo } from "./RecruiterStore";
 import type { CollectionName, Collections, Draft, ImportMode, RecruiterStore, StoreMeta, UpsertOptions } from "./RecruiterStore";
 
 interface RecruiterDB extends DBSchema {
@@ -341,6 +342,59 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
         const record = await store.get(id);
         if (!record) return;
         await store.put({ ...record, hidden: true, updatedAt: timestamp() });
+        await touch(tx);
+      });
+    },
+
+    async bulkUpdate(ids, change) {
+      return write(async (tx) => {
+        const store = tx.objectStore("candidates");
+        const before: Candidate[] = [];
+        const activityIds: string[] = [];
+        const stamp = timestamp();
+        const record = async (entry: Omit<Activity, "id" | "at" | "by">) => activityIds.push((await log(tx, entry)).id);
+
+        for (const id of new Set(ids)) {
+          const existing = await store.get(id);
+          if (!existing) continue;
+          let next: Candidate = { ...existing };
+          let changed = false;
+
+          if (change.owner !== undefined && change.owner !== existing.owner) {
+            next.owner = change.owner;
+            changed = true;
+            await record({ candidateId: id, type: "update", fromStatus: "", toStatus: "", content: "Sửa: Phụ trách" });
+          }
+          if (change.status && change.status !== existing.status) {
+            next = applyStatus(next, change.status, change.note ?? "", today());
+            changed = true;
+            await record({ candidateId: id, type: "status", fromStatus: existing.status, toStatus: change.status, content: change.note ?? "" });
+          }
+          const message = change.messages?.[id];
+          if (message !== undefined) {
+            changed = true;
+            await record({ candidateId: id, type: "message", fromStatus: "", toStatus: "", content: message });
+          }
+          if (change.hidden && !existing.hidden) {
+            next.hidden = true;
+            changed = true;
+            await record({ candidateId: id, type: "update", fromStatus: "", toStatus: "", content: "Ẩn hồ sơ" });
+          }
+          if (!changed) continue;
+          before.push(existing);
+          await store.put({ ...next, updatedAt: stamp });
+        }
+        if (before.length) await touch(tx);
+        return { count: before.length, undo: { before, activityIds } satisfies BulkUndo };
+      });
+    },
+
+    async undoBulk(undo) {
+      await write(async (tx) => {
+        const stamp = timestamp();
+        // bản khôi phục mang dấu thời gian mới để thắng khi gộp với file liên kết
+        for (const record of undo.before) await tx.objectStore("candidates").put({ ...record, updatedAt: stamp });
+        for (const id of undo.activityIds) await tx.objectStore("activities").delete(id);
         await touch(tx);
       });
     },

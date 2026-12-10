@@ -62,22 +62,43 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-const ToastContext = createContext<(message: string) => void>(() => {});
+export type ToastAction = { label: string; onClick: () => void };
+const ToastContext = createContext<(message: string, action?: ToastAction) => void>(() => {});
+/** Thời gian hiện thông báo có nút hành động (vd Hoàn tác). */
+export const ACTION_TOAST_MS = 10_000;
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState("");
+  const [action, setAction] = useState<ToastAction | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const show = useCallback((text: string) => {
+  const show = useCallback((text: string, act?: ToastAction) => {
     setMessage(text);
+    setAction(act ?? null);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMessage(""), 3500);
+    timer.current = setTimeout(() => setMessage(""), act ? ACTION_TOAST_MS : 3500);
   }, []);
   return (
     <ToastContext.Provider value={show}>
       {children}
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex justify-center px-4 print:hidden">
-        {message && <div className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">{message}</div>}
+        {message && (
+          <div className="pointer-events-auto flex items-center gap-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
+            {message}
+            {action && (
+              <button
+                type="button"
+                className="rounded border border-white/60 px-2 py-0.5 font-medium hover:bg-white/10"
+                onClick={() => {
+                  setMessage("");
+                  action.onClick();
+                }}
+              >
+                {action.label}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </ToastContext.Provider>
   );

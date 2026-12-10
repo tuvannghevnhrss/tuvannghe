@@ -140,6 +140,18 @@ export async function datasetToXlsx(data: Dataset, options: ExportOptions = {}):
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
+/** Danh sách gọn các hồ sơ đang chọn (một sheet), để gửi hoặc in. */
+export async function candidatesToXlsx(list: Dataset["candidates"]): Promise<ArrayBuffer> {
+  const wb = await newWorkbook();
+  addSheet(
+    wb,
+    "UngVienChon",
+    ["HoTen", "SDT", "Email", "ViTri", "TrangThai", "DiemAI", "PhuTrach"],
+    list.map((c) => [toCell(c.fullName), toCell(c.phone), toCell(c.email), toCell(c.jobTitle), toCell(c.status), c.aiScore ?? "", toCell(c.owner)]),
+  );
+  return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+}
+
 /* ------------------------------ Nhập ------------------------------ */
 
 type Raw = string | number | boolean | Date;
