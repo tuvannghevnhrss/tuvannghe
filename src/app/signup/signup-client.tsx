@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Auth } from "@supabase/auth-ui-react";
 import { ThemeSupa } from "@supabase/auth-ui-shared";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { safeInternalPath } from "@/lib/safeRedirect";
 
 /** Map một số lỗi phổ biến từ Supabase/OAuth sang tiếng Việt dễ hiểu hơn */
 function translateAuthError(raw: string): string {
@@ -25,7 +26,7 @@ function translateAuthError(raw: string): string {
 export default function SignupClient() {
   const router        = useRouter();
   const sp            = useSearchParams();
-  const redirectedFrom = sp.get("redirectedFrom") || "/";
+  const redirectedFrom = safeInternalPath(sp.get("redirectedFrom"));
   const authError      = sp.get("auth_error");
   const supabase      = useMemo(() => createSupabaseBrowserClient(), []);
 

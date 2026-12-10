@@ -1,6 +1,15 @@
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(req: Request) {
+  // Vercel Cron tự gửi `Authorization: Bearer $CRON_SECRET` khi biến môi trường CRON_SECRET được đặt.
+  // Chưa đặt biến này thì route vẫn chạy như cũ (chỉ gọi một endpoint công khai của Supabase).
+  const secret = process.env.CRON_SECRET;
+  if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return new Response(JSON.stringify({ ok: false, error: "UNAUTHORIZED" }), {
+      status: 401,
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  }
   try {
     // Gọi Auth settings – endpoint nhẹ, dùng được với ANON KEY
     const res = await fetch(

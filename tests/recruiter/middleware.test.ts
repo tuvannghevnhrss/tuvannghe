@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
-import { middleware } from "../../middleware";
+import { middleware } from "../../src/middleware";
 
 // Phân hệ tự kiểm tra đăng nhập ở layout và route handler, không phụ thuộc middleware.
 // khách chưa đăng nhập

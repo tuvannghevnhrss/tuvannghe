@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import nextDynamic from "next/dynamic";
 import type { PropsWithChildren } from "react";
 import {
@@ -123,7 +124,7 @@ export default async function Profile({
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) return <p className="p-6">Vui lòng đăng nhập.</p>;
+  if (!user) redirect("/signup?redirectedFrom=/profile");
 
   const [
     profileRes,

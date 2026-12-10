@@ -5,11 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Auth } from "@supabase/auth-ui-react";
 import { ThemeSupa } from "@supabase/auth-ui-shared";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { safeInternalPath } from "@/lib/safeRedirect";
 
 export default function UpdatePasswordClient() {
   const router = useRouter();
   const sp = useSearchParams();
-  const redirectedFrom = sp.get("redirectedFrom") || "/";
+  const redirectedFrom = safeInternalPath(sp.get("redirectedFrom"));
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [checkingSession, setCheckingSession] = useState(true);
   const [hasSession, setHasSession] = useState(false);

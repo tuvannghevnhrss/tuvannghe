@@ -1,11 +1,12 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextRequest, NextResponse } from 'next/server'
+import { safeInternalPath } from "@/lib/safeRedirect";
 
 export async function GET(req: NextRequest) {
   const url              = new URL(req.url)
   const code             = url.searchParams.get('code')
   const isRecovery       = url.searchParams.get('type') === 'recovery'
-  const redirectedFrom   = url.searchParams.get('redirectedFrom') || '/'
+  const redirectedFrom   = safeInternalPath(url.searchParams.get('redirectedFrom'))
   const providerError    = url.searchParams.get('error_description') || url.searchParams.get('error')
 
   /* Provider (Google/Facebook) hoặc Supabase từ chối request TRƯỚC khi có code
