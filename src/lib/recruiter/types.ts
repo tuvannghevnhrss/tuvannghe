@@ -154,6 +154,9 @@ export type Activity = {
   by: string;
   /** Nội dung đã bị xóa khi ẩn danh hóa; khi gộp dữ liệu, bản đã xóa luôn thắng. */
   redacted: boolean;
+  /** Dòng của một thao tác đã được hoàn tác: giữ lại để xem, nhưng không được tính vào báo cáo / thống kê. Khi gộp, bản đã hoàn tác luôn thắng. */
+  voided: boolean;
+  voidedAt: string;
   extra?: ExtraColumns;
 };
 

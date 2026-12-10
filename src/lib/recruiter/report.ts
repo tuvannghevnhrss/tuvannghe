@@ -2,6 +2,7 @@
  * Hàm thuần tính báo cáo (port từ computeReport() của bản HTML, giữ nguyên công thức).
  * Báo cáo theo nhóm ứng viên có ngày nhận CV trong kỳ, theo dõi họ đi được đến bước nào.
  */
+import { liveActivities } from "./candidates";
 import { allocateCosts, costOf } from "./costs";
 import { isActiveStatus, MAIN_STATUSES, REACH, STAGE } from "./constants";
 import { isSalaryReason, median } from "./salary";
@@ -127,7 +128,7 @@ const SEGMENTS: [from: number, to: number, label: string][] = [
 
 function indexHistory(activities: Activity[]) {
   const map = new Map<string, Activity[]>();
-  for (const a of [...activities].sort((x, y) => x.at.localeCompare(y.at))) {
+  for (const a of [...liveActivities(activities)].sort((x, y) => x.at.localeCompare(y.at))) {
     const list = map.get(a.candidateId);
     if (list) list.push(a);
     else map.set(a.candidateId, [a]);
@@ -303,7 +304,7 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
     if (x.reach >= STAGE.hired) row.hired += 1;
   }
   // Tin đã gửi tính theo ngày gửi và người gửi
-  for (const a of data.activities) {
+  for (const a of liveActivities(data.activities)) {
     if (a.type !== "message" || hiddenIds.has(a.candidateId)) continue;
     const day = a.at.slice(0, 10);
     if ((from && day < from) || (to && day > to)) continue;

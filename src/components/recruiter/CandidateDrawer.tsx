@@ -314,13 +314,16 @@ function Timeline({ activities }: { activities: Activity[] }) {
   return (
     <ol className="space-y-3 border-l-2 border-slate-200 pl-3">
       {activities.map((a) => (
-        <li key={a.id} className="text-sm">
-          <div className="text-xs text-slate-500">{[formatDateTime(a.at), a.by].filter(Boolean).join(" · ")}</div>
-          <div>
+        <li key={a.id} className={`text-sm ${a.voided ? "text-slate-400" : ""}`}>
+          <div className="text-xs text-slate-500">
+            {[formatDateTime(a.at), a.by].filter(Boolean).join(" · ")}
+            {a.voided && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">Đã hoàn tác</span>}
+          </div>
+          <div className={a.voided ? "line-through" : ""}>
             <b>{ACTIVITY_LABELS[a.type]}</b>
             {a.toStatus && `: ${a.fromStatus || "—"} → ${a.toStatus}`}
           </div>
-          {a.content && <div className="whitespace-pre-wrap break-words text-slate-600">{a.content}</div>}
+          {a.content && <div className={`whitespace-pre-wrap break-words ${a.voided ? "text-slate-400 line-through" : "text-slate-600"}`}>{a.content}</div>}
         </li>
       ))}
     </ol>

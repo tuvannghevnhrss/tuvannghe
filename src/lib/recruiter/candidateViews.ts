@@ -1,5 +1,5 @@
 /** Hàm thuần cho trang Ứng viên: lọc danh sách, "Việc cần làm", số ngày ở bước hiện tại. */
-import { probationEndOf } from "./candidates";
+import { liveActivities, probationEndOf } from "./candidates";
 import { DEFAULT_PROBATION_DAYS, isActiveStatus } from "./constants";
 import { addDays, daysBetween, formatDate } from "./dates";
 import { normalizePhone } from "./pii";
@@ -136,7 +136,7 @@ export function daysInStatus(candidate: Candidate, history: Activity[], today: s
 
 export function groupByCandidate(activities: Activity[]): Map<string, Activity[]> {
   const map = new Map<string, Activity[]>();
-  for (const a of activities) {
+  for (const a of liveActivities(activities)) {
     const list = map.get(a.candidateId);
     if (list) list.push(a);
     else map.set(a.candidateId, [a]);

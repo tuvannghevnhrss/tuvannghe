@@ -16,8 +16,8 @@ export const UNREACHABLE_REASON = "Không liên lạc được";
 export const contactContent = (result: ContactResult, note = "") => (note.trim() ? `${result}: ${note.trim()}` : result);
 
 /** Số lần "Không nghe máy" liên tiếp gần nhất (một lần có kết quả khác thì đếm lại từ đầu). */
-export function noAnswerStreak(activities: Pick<Activity, "type" | "content" | "at">[]): number {
-  const contacts = activities.filter((a) => a.type === "contact").sort((a, b) => a.at.localeCompare(b.at));
+export function noAnswerStreak(activities: (Pick<Activity, "type" | "content" | "at"> & { voided?: boolean })[]): number {
+  const contacts = activities.filter((a) => a.type === "contact" && !a.voided).sort((a, b) => a.at.localeCompare(b.at));
   let streak = 0;
   for (let i = contacts.length - 1; i >= 0; i--) {
     if (!contacts[i].content.startsWith("Không nghe máy")) break;

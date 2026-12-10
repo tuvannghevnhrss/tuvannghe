@@ -18,6 +18,9 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
 }));
 
+/** Nhật ký còn hiệu lực: bỏ dòng đã hoàn tác và dòng ghi nhận việc hoàn tác. */
+const effective = (d: { activities: { id: string; voided: boolean; content: string }[] }) => d.activities.filter((a) => !a.voided && a.content !== "Hoàn tác thao tác hàng loạt");
+
 describe("hàm thuần cho nhóm", () => {
   it("BCC bỏ trống và trùng; mẫu chung chỉ khi không có biến riêng", () => {
     expect(bccList([{ email: "a@x.com" }, { email: " " }, { email: "A@X.com" }, { email: "b@x.com" }])).toBe("a@x.com; b@x.com");
@@ -56,7 +59,8 @@ describe("store.bulkUpdate / undoBulk", () => {
 
     await store.undoBulk(undo);
     const after = await store.exportAll();
-    expect(after.activities.map((x) => x.id).sort()).toEqual(before.activities.map((x) => x.id).sort());
+    // dòng của thao tác được giữ lại nhưng đánh dấu đã hoàn tác; ngoài dòng ghi nhận hoàn tác, phần còn hiệu lực y hệt như cũ
+    expect(effective(after).map((x) => x.id).sort()).toEqual(effective(before).map((x) => x.id).sort());
     expect(after.candidates.map(({ updatedAt: _u, ...rest }) => rest)).toEqual(before.candidates.map(({ updatedAt: _u, ...rest }) => rest));
   });
 
@@ -74,7 +78,7 @@ describe("store.bulkUpdate / undoBulk", () => {
     const { undo } = await store.bulkUpdate(["a", "b"], { status: "Đã liên hệ", messages: { a: "Tin cho A", b: "Tin cho B" } });
     expect((await store.listActivities("a")).some((x) => x.type === "message" && x.content === "Tin cho A")).toBe(true);
     await store.undoBulk(undo);
-    expect((await store.listActivities("a")).some((x) => x.type === "message")).toBe(false);
+    expect((await store.listActivities("a")).some((x) => x.type === "message" && !x.voided)).toBe(false);
   });
 });
 
@@ -154,7 +158,7 @@ describe("20 hồ sơ: loại hàng loạt có lý do rồi hoàn tác", () => {
     const after = await store.exportAll();
     const strip = (d: typeof before) => d.candidates.map(({ updatedAt: _u, ...rest }) => rest);
     expect(strip(after)).toEqual(strip(before));
-    expect(after.activities.map((a) => a.id).sort()).toEqual(before.activities.map((a) => a.id).sort());
+    expect(effective(after).map((a) => a.id).sort()).toEqual(effective(before).map((a) => a.id).sort());
     store.close();
   });
 });

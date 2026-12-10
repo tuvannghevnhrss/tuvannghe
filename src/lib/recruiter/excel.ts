@@ -41,7 +41,7 @@ export const SHEET_COLUMNS = {
   ],
   LichSu: [
     ["MaLS", "id"], ["MaUV", "candidateId"], ["ThoiGian", "at", "stamp"], ["HanhDong", "type"],
-    ["TuTrangThai", "fromStatus"], ["DenTrangThai", "toStatus"], ["NoiDung", "content"], ["NguoiThucHien", "by"], ["DaAnDanh", "redacted", "flag"],
+    ["TuTrangThai", "fromStatus"], ["DenTrangThai", "toStatus"], ["NoiDung", "content"], ["NguoiThucHien", "by"], ["DaAnDanh", "redacted", "flag"], ["DaHuy", "voided", "flag"], ["NgayHuy", "voidedAt", "stamp"],
   ],
   PhongVan: [
     ["MaPV", "id"], ["MaUV", "candidateId"], ["Vong", "round", "int"], ["LoaiVong", "kind"], ["NgayPV", "date", "date"],

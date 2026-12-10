@@ -86,6 +86,8 @@ export const activitySchema = z.object({
   content: text,
   by: text,
   redacted: z.boolean().default(false),
+  voided: z.boolean().default(false),
+  voidedAt: text,
   extra,
 });
 

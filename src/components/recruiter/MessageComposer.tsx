@@ -167,7 +167,7 @@ export default function MessageComposer({ data, initialCandidateId }: { data: Da
     }
   }
 
-  const sentBefore = candidate ? data.activities.filter((a) => a.candidateId === candidate.id && a.type === "message") : [];
+  const sentBefore = candidate ? data.activities.filter((a) => a.candidateId === candidate.id && a.type === "message" && !a.voided) : [];
 
   return (
     <div className="grid items-start gap-4 xl:grid-cols-2">

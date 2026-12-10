@@ -2,6 +2,7 @@
  * "Người" ứng tuyển: một người có thể có nhiều hồ sơ ứng tuyển (mỗi hồ sơ một vị trí).
  * Hồ sơ cùng người được nhận ra bằng personKey: SĐT chuẩn hóa, nếu không có thì email, nếu không có thì chính id.
  */
+import { liveActivities } from "./candidates";
 import { normalizePhone } from "./pii";
 import type { Activity, Candidate, Dataset, Job, Status } from "./types";
 
@@ -75,7 +76,7 @@ export function buildPeople(candidates: Candidate[], activities: Activity[], cvK
 
   const contactAt = new Map<string, string>();
   const activityAt = new Map<string, string>();
-  for (const a of activities) {
+  for (const a of liveActivities(activities)) {
     if (a.at > (activityAt.get(a.candidateId) ?? "")) activityAt.set(a.candidateId, a.at);
     if ((a.type === "message" || a.type === "contact") && a.at > (contactAt.get(a.candidateId) ?? "")) contactAt.set(a.candidateId, a.at);
   }

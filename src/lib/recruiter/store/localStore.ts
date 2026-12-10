@@ -184,7 +184,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
     return { jobs, candidates, templates, tasks, interviews, sourceCosts, activities, settings };
   }
 
-  async function log(tx: WriteTx, entry: Omit<Activity, "id" | "at" | "by" | "redacted">): Promise<Activity> {
+  async function log(tx: WriteTx, entry: Omit<Activity, "id" | "at" | "by" | "redacted" | "voided" | "voidedAt">): Promise<Activity> {
     const settings = await readSettings(tx);
     const activity = activitySchema.parse({ ...entry, id: newId(), at: timestamp(), by: settings.currentUserName });
     await tx.objectStore("activities").add(activity);
@@ -501,7 +501,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
         const before: Candidate[] = [];
         const activityIds: string[] = [];
         const stamp = timestamp();
-        const record = async (entry: Omit<Activity, "id" | "at" | "by" | "redacted">) => activityIds.push((await log(tx, entry)).id);
+        const record = async (entry: Omit<Activity, "id" | "at" | "by" | "redacted" | "voided" | "voidedAt">) => activityIds.push((await log(tx, entry)).id);
 
         for (const id of new Set(ids)) {
           const existing = await store.get(id);
@@ -541,9 +541,22 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
     async undoBulk(undo) {
       await write(async (tx) => {
         const stamp = timestamp();
+        // Không xóa dòng nhật ký mà đánh dấu "đã hoàn tác": file liên kết đã tự lưu trước khi hoàn tác vẫn chứa các dòng này,
+        // nếu xóa thì lần đồng bộ sau sẽ đưa chúng trở lại và báo cáo tính sai.
+        let changed = 0;
+        for (const id of undo.activityIds) {
+          const activity = await tx.objectStore("activities").get(id);
+          if (!activity || activity.voided) continue;
+          await tx.objectStore("activities").put({ ...activity, voided: true, voidedAt: stamp });
+          changed++;
+        }
+        // đã hoàn tác rồi (bấm lại, hoặc nhập từ file đã hoàn tác): không khôi phục lần nữa để khỏi đè các sửa đổi sau đó
+        if (!changed) return;
         // bản khôi phục mang dấu thời gian mới để thắng khi gộp với file liên kết
-        for (const record of undo.before) await tx.objectStore("candidates").put({ ...record, updatedAt: stamp });
-        for (const id of undo.activityIds) await tx.objectStore("activities").delete(id);
+        for (const record of undo.before) {
+          await tx.objectStore("candidates").put({ ...record, updatedAt: stamp });
+          await log(tx, { candidateId: record.id, type: "update", fromStatus: "", toStatus: "", content: "Hoàn tác thao tác hàng loạt" });
+        }
         await touch(tx);
       });
     },
