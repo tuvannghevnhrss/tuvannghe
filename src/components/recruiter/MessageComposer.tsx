@@ -8,7 +8,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { ApiClientError, rewriteMessage } from "@/lib/recruiter/ai/client";
 import { buildRewritePrompt } from "@/lib/recruiter/ai/prompts";
-import { formatDate, formatWeekdayDate } from "@/lib/recruiter/dates";
+import { formatDate, formatWeekdayDate, toIsoDate } from "@/lib/recruiter/dates";
+import { buildIcs, icsFileName } from "@/lib/recruiter/ics";
+import { featuredInterview } from "@/lib/recruiter/interviews";
 import { gmailUrl, MAILTO_MAX_LENGTH, mailtoUrl, missingFields, sentLogContent, zaloUrl } from "@/lib/recruiter/messaging";
 import { maskReversible } from "@/lib/recruiter/pii";
 import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
@@ -18,6 +20,7 @@ import { useAiConfig } from "./AiConfigContext";
 import { StatusBadge } from "./badges";
 import { useOpenCandidate } from "./CandidateDrawer";
 import { Button, Card, copyText, Field, inputClass, useToast } from "./ui";
+import { downloadFile } from "./useBackup";
 
 const LIST_LIMIT = 300;
 const LOST_INFO = "Kết quả AI làm mất một số thông tin (các mã [TT…]), nên giữ nguyên nội dung cũ. Hãy thử lại.";
@@ -89,6 +92,17 @@ export default function MessageComposer({ data, initialCandidateId }: { data: Da
       url = mailtoUrl(c.email, subject, "");
     }
     window.location.assign(url);
+  }
+
+  function downloadInvite() {
+    const c = ready();
+    if (!c) return;
+    const interview = featuredInterview(data.interviews.filter((i) => i.candidateId === c.id), toIsoDate(new Date()));
+    if (!interview) return toast("Ứng viên chưa có vòng phỏng vấn. Thêm vòng trong hồ sơ trước.");
+    const text = buildIcs({ interview, candidate: c, job: data.jobs.find((j) => j.id === c.jobId), settings: data.settings, audience: "candidate" });
+    if (!text) return toast("Vòng phỏng vấn chưa có ngày");
+    downloadFile(text, icsFileName(interview, "candidate"), "text/calendar;charset=utf-8");
+    toast("Đã tải file mời họp. Hãy đính kèm vào email.");
   }
 
   function openZalo() {
@@ -211,6 +225,7 @@ export default function MessageComposer({ data, initialCandidateId }: { data: Da
             <Button onClick={() => openMail("mailto")}>Mở email</Button>
             <Button onClick={() => openMail("gmail")}>Mở Gmail web</Button>
             <Button onClick={openZalo}>Mở Zalo</Button>
+            <Button onClick={downloadInvite}>Tải file mời họp (.ics) để đính kèm</Button>
             <Button onClick={rewrite} disabled={rewriting}>
               {rewriting ? "AI đang viết lại…" : config.mode === "api" ? "AI viết lại" : "AI viết lại (copy prompt)"}
             </Button>

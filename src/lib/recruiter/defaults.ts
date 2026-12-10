@@ -15,6 +15,7 @@ export function defaultDataset(today: string): Dataset {
         deadline: addDays(today, 45),
         openedAt: today,
         status: "Đang tuyển",
+        interviewCriteria: [],
         description: "Tìm kiếm và chăm sóc khách hàng doanh nghiệp; tư vấn sản phẩm; đạt chỉ tiêu doanh số tháng.",
         requirements:
           "BẮT BUỘC:\n- Tốt nghiệp Cao đẳng trở lên\n- Tối thiểu 1 năm kinh nghiệm bán hàng B2B\n- Kỹ năng giao tiếp, đàm phán tốt\nƯU TIÊN:\n- Đã làm trong ngành phần mềm/dịch vụ\n- Có tệp khách hàng sẵn",
@@ -26,6 +27,7 @@ export function defaultDataset(today: string): Dataset {
     activities: [],
     templates: defaultTemplates(),
     tasks: [],
+    interviews: [],
     settings: {
       companyName: "Công ty ABC",
       contactPhone: "",

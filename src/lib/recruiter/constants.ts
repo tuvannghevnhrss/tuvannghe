@@ -60,7 +60,7 @@ export const FUNNEL_LABELS = [
 export const JOB_STATUSES = ["Đang tuyển", "Tạm dừng", "Đã đóng"] as const;
 export const CHANNELS = ["Email", "Zalo"] as const;
 export const AI_GRADES = ["A", "B", "C"] as const;
-export const ACTIVITY_TYPES = ["created", "status", "message", "update", "note", "contact"] as const;
+export const ACTIVITY_TYPES = ["created", "status", "message", "update", "note", "contact", "interview"] as const;
 
 /** Nhãn hiển thị — cũng là giá trị cột HanhDong trong file Excel. */
 export const ACTIVITY_LABELS: Record<(typeof ACTIVITY_TYPES)[number], string> = {
@@ -70,7 +70,14 @@ export const ACTIVITY_LABELS: Record<(typeof ACTIVITY_TYPES)[number], string> = 
   update: "Cập nhật",
   note: "Ghi chú",
   contact: "Liên hệ",
+  interview: "Phỏng vấn",
 };
+
+export const INTERVIEW_KINDS = ["HR", "Chuyên môn", "Quản lý", "Khác"] as const;
+export const INTERVIEW_STATUSES = ["Đã hẹn", "Đã PV", "Ứng viên không đến", "Hủy"] as const;
+export const RECOMMENDATIONS = ["Đạt", "Cân nhắc", "Không đạt"] as const;
+/** Tiêu chí chung thêm vào mọi phiếu đánh giá. */
+export const INTERVIEW_COMMON_CRITERIA = ["Giao tiếp", "Thái độ", "Phù hợp văn hóa"] as const;
 
 export const DEFAULT_SOURCES = [
   "TopCV",

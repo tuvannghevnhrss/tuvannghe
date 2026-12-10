@@ -9,7 +9,7 @@ import { formatDate, toIsoDate } from "@/lib/recruiter/dates";
 import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Job, JobStatus } from "@/lib/recruiter/types";
 
-type JobForm = Pick<Job, "title" | "department" | "headcount" | "deadline" | "openedAt" | "status" | "description" | "requirements"> & { id?: string };
+type JobForm = Pick<Job, "title" | "department" | "headcount" | "deadline" | "openedAt" | "status" | "description" | "requirements"> & { id?: string; criteriaText: string };
 
 const emptyForm = (): JobForm => ({
   title: "",
@@ -20,6 +20,7 @@ const emptyForm = (): JobForm => ({
   status: "Đang tuyển",
   description: "",
   requirements: "",
+  criteriaText: "",
 });
 
 export default function JobsPage() {
@@ -34,14 +35,16 @@ export default function JobsPage() {
 
   function edit(job: Job) {
     const { id, title, department, headcount, deadline, openedAt, status, description, requirements } = job;
-    setForm({ id, title, department, headcount, deadline, openedAt, status, description, requirements });
+    setForm({ id, title, department, headcount, deadline, openedAt, status, description, requirements, criteriaText: job.interviewCriteria.join("\n") });
     document.getElementById("job-form")?.scrollIntoView({ behavior: "smooth" });
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!form.title.trim()) return;
-    await store.upsert("jobs", { ...form, title: form.title.trim(), department: form.department.trim() });
+    const { criteriaText, ...rest } = form;
+    const interviewCriteria = criteriaText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    await store.upsert("jobs", { ...rest, interviewCriteria, title: form.title.trim(), department: form.department.trim() });
     setForm(emptyForm());
     toast("Đã lưu vị trí");
   }
@@ -137,6 +140,9 @@ export default function JobsPage() {
           </Field>
           <Field label="Yêu cầu (ghi rõ yêu cầu BẮT BUỘC và ƯU TIÊN)">
             <textarea rows={7} className={inputClass} value={form.requirements} onChange={(e) => set("requirements", e.target.value)} />
+          </Field>
+          <Field label="Tiêu chí chấm phỏng vấn (mỗi dòng một tiêu chí; để trống = tự lấy từ yêu cầu BẮT BUỘC + Giao tiếp, Thái độ, Phù hợp văn hóa)">
+            <textarea rows={4} className={inputClass} value={form.criteriaText} onChange={(e) => set("criteriaText", e.target.value)} />
           </Field>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary">Lưu vị trí</Button>

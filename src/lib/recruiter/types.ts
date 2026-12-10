@@ -3,7 +3,7 @@
  * Ngày: "YYYY-MM-DD". Thời điểm: "YYYY-MM-DD HH:mm:ss" theo giờ máy (như bản HTML,
  * để so sánh chuỗi khi gộp dữ liệu hai bên vẫn đúng). Ô trống là chuỗi rỗng.
  */
-import type { ACTIVITY_TYPES, AI_GRADES, CHANNELS, JOB_STATUSES, Status } from "./constants";
+import type { ACTIVITY_TYPES, AI_GRADES, CHANNELS, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS, Status } from "./constants";
 
 export type { Status };
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -31,6 +31,8 @@ export type Job = Entity & {
   openedAt: string;
   description: string;
   requirements: string;
+  /** Tiêu chí chấm phỏng vấn của vị trí; trống = lấy từ yêu cầu bắt buộc + 3 tiêu chí chung. */
+  interviewCriteria: string[];
   status: JobStatus;
 };
 
@@ -73,6 +75,31 @@ export type Candidate = Entity & {
   reason: string;
   note: string;
   createdAt: string;
+};
+
+export type InterviewKind = (typeof INTERVIEW_KINDS)[number];
+export type InterviewStatus = (typeof INTERVIEW_STATUSES)[number];
+export type Recommendation = (typeof RECOMMENDATIONS)[number] | "";
+export type InterviewScore = { criterion: string; score: number | null; note: string };
+
+/** Một vòng phỏng vấn của một hồ sơ, kèm phiếu đánh giá. */
+export type Interview = Entity & {
+  candidateId: string;
+  round: number;
+  kind: InterviewKind;
+  date: string;
+  time: string;
+  durationMin: number;
+  /** Địa chỉ hoặc link họp online. */
+  place: string;
+  interviewers: string[];
+  status: InterviewStatus;
+  scores: InterviewScore[];
+  overall: number | null;
+  recommendation: Recommendation;
+  comment: string;
+  /** Tăng mỗi lần đổi lịch / hủy, để file .ics cập nhật đúng sự kiện cũ. */
+  sequence: number;
 };
 
 /** Việc cần làm / nhắc gọi lại; có thể gắn với một ứng viên. */
@@ -142,5 +169,6 @@ export type Dataset = {
   activities: Activity[];
   templates: MessageTemplate[];
   tasks: Task[];
+  interviews: Interview[];
   settings: Settings;
 };

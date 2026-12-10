@@ -22,6 +22,8 @@ export function KpiRow({ report: r }: { report: Report }) {
     ["Tỷ lệ nhận offer", offerRate(r.accepted, r.declined), `${r.accepted} nhận / ${r.declined} từ chối`],
     ["Đã nhận việc", formatNumber(r.hired), `${formatPercent(r.hired, r.total)} số CV`],
     ["Thời gian tuyển TB", r.avgDaysToHire == null ? "—" : `${formatNumber(r.avgDaysToHire)} ngày`, "từ nhận CV đến đi làm"],
+    ["Tỷ lệ đến phỏng vấn", formatPercent(r.attended, r.attendanceBase), r.attendanceBase ? `${r.attended} đến / ${r.attendanceBase} vòng đã hẹn` : "chưa có vòng PV nào có kết quả"],
+    ["Số vòng PV / người nhận việc", r.avgRoundsPerHire == null ? "—" : formatNumber(r.avgRoundsPerHire), "trung bình, tính người đã có vòng PV ghi nhận"],
   ];
   return (
     <div className="rp-kpis">

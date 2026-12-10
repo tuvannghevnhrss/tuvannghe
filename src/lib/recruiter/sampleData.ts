@@ -202,6 +202,8 @@ export function withoutSample(data: Dataset): Dataset {
     jobs: data.jobs.filter((j) => !isSample(j.id)),
     candidates: data.candidates.filter((c) => !isSample(c.id)),
     activities: data.activities.filter((a) => !isSample(a.id) && !isSample(a.candidateId)),
+    tasks: data.tasks.filter((t) => !isSample(t.candidateId)),
+    interviews: data.interviews.filter((i) => !isSample(i.candidateId)),
   };
 }
 

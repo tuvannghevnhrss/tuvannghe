@@ -29,6 +29,7 @@ const NAV = [
   { href: `${BASE}/phan-tich-cv`, label: "Phân tích CV" },
   { href: `${BASE}/ung-vien`, label: "Ứng viên" },
   { href: `${BASE}/kho-ung-vien`, label: "Kho ứng viên" },
+  { href: `${BASE}/lich-pv`, label: "Lịch PV" },
   { href: `${BASE}/tin-nhan`, label: "Tin nhắn" },
   { href: `${BASE}/bao-cao`, label: "Báo cáo" },
   { href: `${BASE}/cai-dat`, label: "Cài đặt & dữ liệu" },

@@ -1,6 +1,6 @@
 /** Zod schema cho từng entity và cho kết quả AI. */
 import { z } from "zod";
-import { ACTIVITY_TYPES, AI_GRADES, ALL_STATUSES, CHANNELS, JOB_STATUSES } from "./constants";
+import { ACTIVITY_TYPES, AI_GRADES, ALL_STATUSES, CHANNELS, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS } from "./constants";
 
 const status = z.enum(ALL_STATUSES);
 const statusOrEmpty = z.union([status, z.literal("")]);
@@ -23,6 +23,7 @@ export const jobSchema = z.object({
   openedAt: text,
   description: text,
   requirements: text,
+  interviewCriteria: z.array(z.string()).default([]),
   status: z.enum(JOB_STATUSES).default("Đang tuyển"),
 });
 
@@ -87,6 +88,26 @@ export const templateSchema = z.object({
   moveToStatus: statusOrEmpty.default(""),
 });
 
+const rating = z.number().int().min(1).max(5).nullable().default(null);
+
+export const interviewSchema = z.object({
+  ...entity,
+  candidateId: text,
+  round: z.number().int().default(1).transform((n) => Math.max(1, n)),
+  kind: z.enum(INTERVIEW_KINDS).default("HR"),
+  date: text,
+  time: text,
+  durationMin: z.number().int().default(60).transform((n) => (n > 0 ? Math.min(n, 1440) : 60)),
+  place: text,
+  interviewers: z.array(z.string()).default([]),
+  status: z.enum(INTERVIEW_STATUSES).default("Đã hẹn"),
+  scores: z.array(z.object({ criterion: z.string(), score: rating, note: text })).default([]),
+  overall: rating,
+  recommendation: z.union([z.enum(RECOMMENDATIONS), z.literal("")]).default(""),
+  comment: text,
+  sequence: z.number().int().min(0).default(0),
+});
+
 export const taskSchema = z.object({
   ...entity,
   candidateId: text,
@@ -118,6 +139,7 @@ export const datasetSchema = z.object({
   activities: z.array(activitySchema),
   templates: z.array(templateSchema),
   tasks: z.array(taskSchema).default([]),
+  interviews: z.array(interviewSchema).default([]),
   settings: settingsSchema,
 });
 

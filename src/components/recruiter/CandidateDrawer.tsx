@@ -11,6 +11,7 @@ import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRe
 import type { Activity, Candidate, Dataset, Status } from "@/lib/recruiter/types";
 import { GradeBadge, StatusBadge } from "./badges";
 import ContactBlock from "./ContactBlock";
+import InterviewBlock from "./InterviewBlock";
 import { DateInput, TimeInput } from "./DateInput";
 import Modal from "./Modal";
 import { Button, Field, inputClass, useToast } from "./ui";
@@ -54,6 +55,7 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
   const dirty = (Object.keys(edits) as (keyof Candidate)[]).filter((k) => edits[k] !== candidate[k]);
   const others = data.candidates.filter((c) => c.personKey === candidate.personKey && c.id !== candidate.id);
   const openOther = useOpenCandidate();
+  const hasInterviews = data.interviews.some((i) => i.candidateId === candidate.id && !i.hidden);
   const history = data.activities.filter((a) => a.candidateId === candidate.id).reverse();
   const selectedStatus = status ?? candidate.status;
   const link = safeLink(value("cvLink"));
@@ -220,14 +222,22 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
 
           <ContactBlock candidate={candidate} data={data} />
 
-          <h3 className={heading}>Phỏng vấn</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {input("interviewDate", "Ngày PV", "date")}
-            {input("interviewTime", "Giờ PV", "time")}
-            {input("interviewPlace", "Địa điểm PV", "text", data.settings.defaultPlace)}
-            {input("interviewer", "Người phỏng vấn")}
-          </div>
-          {area("interviewResult", "Kết quả / nhận xét phỏng vấn")}
+          <InterviewBlock candidate={candidate} data={data} />
+          {!hasInterviews && (
+            // hồ sơ chưa có vòng nào: vẫn nhập nhanh được như trước; khi đã có vòng, các trường này tự đồng bộ theo vòng
+            <details className="rounded-lg border border-slate-200 px-3 py-2">
+              <summary className="cursor-pointer text-xs text-slate-600">Nhập nhanh lịch / kết quả PV (không tạo vòng)</summary>
+              <div className="mt-2 space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {input("interviewDate", "Ngày PV", "date")}
+                  {input("interviewTime", "Giờ PV", "time")}
+                  {input("interviewPlace", "Địa điểm PV", "text", data.settings.defaultPlace)}
+                  {input("interviewer", "Người phỏng vấn")}
+                </div>
+                {area("interviewResult", "Kết quả / nhận xét phỏng vấn")}
+              </div>
+            </details>
+          )}
 
           <h3 className={heading}>Offer &amp; nhận việc</h3>
           <div className="grid gap-3 sm:grid-cols-2">

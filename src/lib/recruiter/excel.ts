@@ -4,7 +4,7 @@
  */
 import type { Cell, Workbook, Worksheet } from "exceljs";
 import { compareActivities } from "./candidates";
-import { ACTIVITY_LABELS, ACTIVITY_TYPES, ALL_STATUSES, CHANNELS, JOB_STATUSES } from "./constants";
+import { ACTIVITY_LABELS, ACTIVITY_TYPES, ALL_STATUSES, CHANNELS, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS } from "./constants";
 import { datasetSchema } from "./schema";
 import type { ActivityType, CvTextRecord, Dataset, ExtraColumns, Settings } from "./types";
 
@@ -12,7 +12,7 @@ import type { ActivityType, CvTextRecord, Dataset, ExtraColumns, Settings } from
  * text | date (yyyy-mm-dd) | time (HH:mm) | stamp (yyyy-mm-dd HH:mm:ss) | phone
  * int | score (số hoặc trống) | years (chữ, ghi thành số nếu được) | flag ('x' hoặc trống)
  */
-type Kind = "text" | "date" | "time" | "stamp" | "phone" | "int" | "score" | "years" | "flag";
+type Kind = "lines" | "names" | "json" | "text" | "date" | "time" | "stamp" | "phone" | "int" | "score" | "years" | "flag";
 type Column = [header: string, field: string, kind?: Kind];
 
 // "An" ở JD và UngVien là cột thêm cho xóa mềm; bản HTML giữ nguyên cột lạ khi lưu.
@@ -20,7 +20,7 @@ export const SHEET_COLUMNS = {
   JD: [
     ["MaVT", "id"], ["TenViTri", "title"], ["PhongBan", "department"], ["SoLuong", "headcount", "int"],
     ["HanTuyen", "deadline", "date"], ["MoTa", "description"], ["YeuCau", "requirements"],
-    ["TrangThai", "status"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"], ["NgayMo", "openedAt", "date"],
+    ["TrangThai", "status"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"], ["NgayMo", "openedAt", "date"], ["TieuChiPV", "interviewCriteria", "lines"],
   ],
   UngVien: [
     ["MaUV", "id"], ["HoTen", "fullName"], ["SDT", "phone", "phone"], ["Email", "email"], ["MaVT", "jobId"],
@@ -39,6 +39,12 @@ export const SHEET_COLUMNS = {
   LichSu: [
     ["MaLS", "id"], ["MaUV", "candidateId"], ["ThoiGian", "at", "stamp"], ["HanhDong", "type"],
     ["TuTrangThai", "fromStatus"], ["DenTrangThai", "toStatus"], ["NoiDung", "content"], ["NguoiThucHien", "by"],
+  ],
+  PhongVan: [
+    ["MaPV", "id"], ["MaUV", "candidateId"], ["Vong", "round", "int"], ["LoaiVong", "kind"], ["NgayPV", "date", "date"],
+    ["GioPV", "time", "time"], ["ThoiLuongPhut", "durationMin", "int"], ["DiaDiem", "place"], ["NguoiPV", "interviewers", "names"],
+    ["TrangThai", "status"], ["DiemTieuChi", "scores", "json"], ["DiemChung", "overall", "score"], ["KetLuan", "recommendation"],
+    ["NhanXet", "comment"], ["SoLanDoiLich", "sequence", "int"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
   ],
   CongViec: [
     ["MaCV", "id"], ["MaUV", "candidateId"], ["TieuDe", "title"], ["NgayHen", "dueDate", "date"], ["GioHen", "dueTime", "time"],
@@ -84,6 +90,8 @@ type CellOut = string | number;
 function toCell(value: unknown, kind: Kind = "text"): CellOut {
   if (value == null) return "";
   if (kind === "flag") return value ? "x" : "";
+  if (kind === "lines" || kind === "names") return Array.isArray(value) ? value.join(kind === "lines" ? "\n" : "; ").slice(0, CELL_LIMIT) : "";
+  if (kind === "json") return JSON.stringify(value ?? []).slice(0, CELL_LIMIT);
   if (typeof value === "number") return value;
   const s = String(value);
   if (kind === "years" && s !== "" && String(Number(s)) === s) return Number(s);
@@ -140,6 +148,7 @@ export async function datasetToXlsx(data: Dataset, options: ExportOptions = {}):
   addRecords(wb, "LichSu", data.activities);
   addRecords(wb, "MauTin", data.templates);
   addRecords(wb, "CongViec", data.tasks);
+  addRecords(wb, "PhongVan", data.interviews);
   addSheet(wb, "CaiDat", ["Loai", "GiaTri"], settingRows(data.settings));
   if (options.cvTexts?.length) {
     addSheet(wb, "NoiDungCV", ["MaNguoi", "TenFileCV", "NgayLuu", "NoiDung"], options.cvTexts.map((c) => [c.personKey, c.fileName, c.savedAt, toCell(c.text)]));
@@ -231,6 +240,16 @@ function readRecords(wb: Workbook, name: SheetName, warnings: string[]) {
     for (const [header, field, kind = "text"] of columns) {
       const raw = cells.get(header) ?? "";
       if (kind === "flag") record[field] = String(raw).trim() !== "";
+      else if (kind === "lines") record[field] = String(raw).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      else if (kind === "names") record[field] = String(raw).split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
+      else if (kind === "json") {
+        try {
+          const parsed = JSON.parse(String(raw) || "[]");
+          record[field] = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          record[field] = [];
+        }
+      }
       else if (kind === "int") record[field] = Math.max(0, Math.trunc(Number(raw) || 0));
       else if (kind === "score") record[field] = raw === "" || Number.isNaN(Number(raw)) ? null : Number(raw);
       else record[field] = toText(raw, kind);
@@ -331,11 +350,15 @@ export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Datase
   const activities = readRecords(wb, "LichSu", warnings);
   const templates = readRecords(wb, "MauTin", warnings);
   const tasks = readRecords(wb, "CongViec", warnings);
+  const interviews = readRecords(wb, "PhongVan", warnings);
 
   restrict(jobs, "status", JOB_STATUSES, "Đang tuyển", "Sheet JD", warnings);
   restrict(candidates, "status", ALL_STATUSES, "Mới", "Sheet UngVien", warnings);
   restrict(candidates, "aiGrade", ["A", "B", "C"], "", "Sheet UngVien", warnings);
   restrict(templates, "channel", CHANNELS, "Email", "Sheet MauTin", warnings);
+  restrict(interviews, "kind", INTERVIEW_KINDS, "Khác", "Sheet PhongVan", warnings);
+  restrict(interviews, "status", INTERVIEW_STATUSES, "Đã hẹn", "Sheet PhongVan", warnings);
+  restrict(interviews, "recommendation", RECOMMENDATIONS, "", "Sheet PhongVan", warnings);
   restrict(templates, "moveToStatus", ALL_STATUSES, "", "Sheet MauTin", warnings);
   restrict(activities, "fromStatus", ALL_STATUSES, "", "Sheet LichSu", warnings);
   restrict(activities, "toStatus", ALL_STATUSES, "", "Sheet LichSu", warnings);
@@ -348,7 +371,7 @@ export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Datase
   }
 
   // zod bỏ trường tạm __row
-  const data = datasetSchema.parse({ jobs, candidates, activities, templates, tasks, settings: readSettings(wb) });
+  const data = datasetSchema.parse({ jobs, candidates, activities, templates, tasks, interviews, settings: readSettings(wb) });
   data.activities.sort(compareActivities);
   // nội dung CV chỉ có khi file được sao lưu kèm; bỏ dòng không có mã người hoặc không có chữ
   const cvTexts = readRows(wb.getWorksheet("NoiDungCV"))

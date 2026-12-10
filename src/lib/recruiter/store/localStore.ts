@@ -3,12 +3,13 @@ import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from "
 import { applyStatus, changedFieldLabels, compareActivities } from "../candidates";
 import { toIsoDate, toTimestamp } from "../dates";
 import { defaultDataset } from "../defaults";
+import { interviewLog, fillInterviews, legacyFields, scheduleChanged } from "../interviews";
 import { fillOpenedAt, withOpenedAt } from "../jobs";
 import { fillPersonKeys, personKeyOf, withPersonKeys } from "../people";
 import type { QueueItem } from "../queue";
 import { mergeDatasets } from "../merge";
-import { activitySchema, candidateSchema, datasetSchema, jobSchema, settingsSchema, taskSchema, templateSchema } from "../schema";
-import type { Activity, Candidate, CvTextRecord, Dataset, Job, Settings, Task } from "../types";
+import { activitySchema, candidateSchema, datasetSchema, interviewSchema, jobSchema, settingsSchema, taskSchema, templateSchema } from "../schema";
+import type { Activity, Candidate, CvTextRecord, Dataset, Interview, Job, Settings, Task } from "../types";
 import type { BulkUndo } from "./RecruiterStore";
 import type { CollectionName, Collections, Draft, ImportMode, RecruiterStore, StoreMeta, UpsertOptions } from "./RecruiterStore";
 
@@ -22,18 +23,19 @@ interface RecruiterDB extends DBSchema {
   /** Hàng chờ phân tích CV (xem RecruiterStore.queue). */
   cvQueue: { key: string; value: QueueItem };
   tasks: { key: string; value: Task };
+  interviews: { key: string; value: Interview; indexes: { byCandidate: string } };
   /** Nội dung chữ của CV theo người (xem RecruiterStore.cvTexts). */
   cvTexts: { key: string; value: CvTextRecord };
 }
 
-type StoreName = "jobs" | "candidates" | "templates" | "activities" | "kv" | "tasks" | "cvTexts";
+type StoreName = "jobs" | "candidates" | "templates" | "activities" | "kv" | "tasks" | "interviews" | "cvTexts";
 /** Các kho thuộc dữ liệu tuyển dụng: nhập "Thay thế" xóa và nạp lại những kho này. */
-const ALL_STORES: StoreName[] = ["jobs", "candidates", "templates", "activities", "kv", "tasks"];
+const ALL_STORES: StoreName[] = ["jobs", "candidates", "templates", "activities", "kv", "tasks", "interviews"];
 /** Kho mở trong mỗi giao dịch ghi; cvTexts có mặt để đổi khóa người cùng lúc với hồ sơ nhưng không bị "Thay thế" xóa. */
 const TX_STORES: StoreName[] = [...ALL_STORES, "cvTexts"];
 type WriteTx = IDBPTransaction<RecruiterDB, StoreName[], "readwrite">;
 
-const SCHEMAS = { jobs: jobSchema, candidates: candidateSchema, templates: templateSchema, tasks: taskSchema } as const;
+const SCHEMAS = { jobs: jobSchema, candidates: candidateSchema, templates: templateSchema, tasks: taskSchema, interviews: interviewSchema } as const;
 
 export const databaseName = (userId: string) => `tvn-recruiter-${userId}`;
 
@@ -47,7 +49,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
   if (!userId) throw new Error("Thiếu user id");
   const name = databaseName(userId);
 
-  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 5, {
+  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 6, {
     async upgrade(database, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         database.createObjectStore("jobs", { keyPath: "id" });
@@ -65,6 +67,15 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       }
       // v3: hàng chờ phân tích CV
       if (oldVersion < 3) database.createObjectStore("cvQueue", { keyPath: "id" });
+      // v6: phỏng vấn nhiều vòng; hồ sơ cũ có ngày PV được tạo thành vòng 1
+      if (oldVersion < 6) {
+        database.createObjectStore("interviews", { keyPath: "id" }).createIndex("byCandidate", "candidateId");
+        if (oldVersion >= 1) {
+          const candidates = await transaction.objectStore("candidates").getAll();
+          const filled = fillInterviews({ interviews: [], candidates } as unknown as Dataset);
+          for (const interview of filled.interviews) await transaction.objectStore("interviews").put(interview);
+        }
+      }
       // v5: việc cần làm / nhắc gọi lại
       if (oldVersion < 5) database.createObjectStore("tasks", { keyPath: "id" });
       // v4: kho ứng viên — khóa người cho hồ sơ cũ và kho nội dung CV
@@ -125,22 +136,24 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       ...data.candidates.map((r) => tx.objectStore("candidates").put(r)),
       ...data.templates.map((r) => tx.objectStore("templates").put(r)),
       ...data.tasks.map((r) => tx.objectStore("tasks").put(r)),
+      ...data.interviews.map((r) => tx.objectStore("interviews").put(r)),
       ...data.activities.map((r) => tx.objectStore("activities").put(r)),
       tx.objectStore("kv").put(data.settings, "settings"),
     ]);
   }
 
   async function readDataset(tx: WriteTx): Promise<Dataset> {
-    const [jobs, candidates, templates, tasks, activities, settings] = await Promise.all([
+    const [jobs, candidates, templates, tasks, interviews, activities, settings] = await Promise.all([
       tx.objectStore("jobs").getAll(),
       tx.objectStore("candidates").getAll(),
       tx.objectStore("templates").getAll(),
       tx.objectStore("tasks").getAll(),
+      tx.objectStore("interviews").getAll(),
       tx.objectStore("activities").getAll(),
       readSettings(tx),
     ]);
     activities.sort(compareActivities);
-    return { jobs, candidates, templates, tasks, activities, settings };
+    return { jobs, candidates, templates, tasks, interviews, activities, settings };
   }
 
   async function log(tx: WriteTx, entry: Omit<Activity, "id" | "at" | "by">): Promise<Activity> {
@@ -248,6 +261,36 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
     return next;
   }
 
+  /** Đồng bộ các trường PV cũ trên hồ sơ theo danh sách vòng (vòng sắp tới gần nhất, hoặc vòng cuối). */
+  async function syncCandidateInterview(tx: WriteTx, candidateId: string) {
+    const candidate = await tx.objectStore("candidates").get(candidateId);
+    if (!candidate) return;
+    const list = await tx.objectStore("interviews").index("byCandidate").getAll(candidateId);
+    const fields = legacyFields(list, today());
+    if (!fields) return;
+    if (Object.entries(fields).every(([k, v]) => candidate[k as keyof typeof fields] === v)) return;
+    await tx.objectStore("candidates").put({ ...candidate, ...fields, updatedAt: timestamp() });
+  }
+
+  async function saveInterview(tx: WriteTx, draft: Draft<"interviews">): Promise<Interview> {
+    const store = tx.objectStore("interviews");
+    const existing = draft.id ? await store.get(draft.id) : undefined;
+    const candidateId = draft.candidateId ?? existing?.candidateId ?? "";
+    if (!candidateId || !(await tx.objectStore("candidates").get(candidateId))) throw new Error("Không tìm thấy ứng viên");
+    let round = draft.round;
+    if (!existing && !round) {
+      const siblings = await store.index("byCandidate").getAll(candidateId);
+      round = Math.max(0, ...siblings.map((i) => i.round)) + 1;
+    }
+    let record = interviewSchema.parse({ ...existing, ...draft, ...(round ? { round } : {}), candidateId, id: draft.id || newId(), updatedAt: timestamp() });
+    if (existing && scheduleChanged(existing, record)) record = { ...record, sequence: existing.sequence + 1 };
+    await store.put(record);
+    const content = interviewLog(existing, record);
+    if (content) await log(tx, { candidateId, type: "interview", fromStatus: "", toStatus: "", content });
+    await syncCandidateInterview(tx, candidateId);
+    return record;
+  }
+
   /** Đổi khóa người của các hồ sơ còn lại và của nội dung CV đã lưu. */
   async function rekeyPerson(tx: WriteTx, oldKey: string, newKey: string, exceptId: string) {
     const store = tx.objectStore("candidates");
@@ -346,7 +389,9 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
         const saved =
           collection === "candidates"
             ? await saveCandidate(tx, draft as Draft<"candidates">, options.note ?? "", options.createdContent)
-            : await saveRecord(tx, collection as "jobs" | "templates" | "tasks", draft as Draft<"jobs" | "templates" | "tasks">);
+            : collection === "interviews"
+              ? await saveInterview(tx, draft as Draft<"interviews">)
+              : await saveRecord(tx, collection as "jobs" | "templates" | "tasks", draft as Draft<"jobs" | "templates" | "tasks">);
         await touch(tx);
         return saved as Collections[K];
       });
@@ -358,6 +403,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
         const record = await store.get(id);
         if (!record) return;
         await store.put({ ...record, hidden: true, updatedAt: timestamp() });
+        if (collection === "interviews") await syncCandidateInterview(tx, (record as Interview).candidateId);
         await touch(tx);
       });
     },
@@ -485,7 +531,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
             ? { ...incoming, settings: { ...incoming.settings, currentUserName: current.settings.currentUserName } }
             : mergeDatasets(incoming, current, { preferLocalSettings: meta.settingsDirty });
         await Promise.all(ALL_STORES.filter((s) => s !== "kv").map((s) => tx.objectStore(s).clear()));
-        await putDataset(tx, fillPersonKeys(fillOpenedAt(next, today())));
+        await putDataset(tx, fillInterviews(fillPersonKeys(fillOpenedAt(next, today()))));
         await touch(tx, { settingsDirty: false });
       });
     },

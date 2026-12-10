@@ -62,6 +62,11 @@ export type Report = {
   declined: number;
   hired: number;
   avgDaysToHire: number | null;
+  /** Vòng PV đã có kết quả của các hồ sơ trong báo cáo: ứng viên đến / (đến + không đến). */
+  attended: number;
+  attendanceBase: number;
+  /** Số vòng PV đã làm trung bình trên mỗi người nhận việc có dữ liệu vòng PV; null nếu chưa có. */
+  avgRoundsPerHire: number | null;
   speed: SpeedSegment[];
   sources: SourceRow[];
   reasons: { status: Status; reason: string; count: number }[];
@@ -158,6 +163,20 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
   const countDeclined = (list: Row[]) => list.filter((x) => x.declinedOffer && x.reach < STAGE.accepted).length;
 
   const funnel = MAIN_STATUSES.map((_, i) => countReached(rows, i));
+
+  // phỏng vấn nhiều vòng (bỏ vòng đã hủy / đã ẩn; vòng chưa diễn ra chưa tính)
+  const cohortIds = new Set(rows.map((x) => x.c.id));
+  const roundsByCandidate = new Map<string, number>();
+  let attended = 0;
+  let noShow = 0;
+  for (const i of data.interviews ?? []) {
+    if (i.hidden || !cohortIds.has(i.candidateId)) continue;
+    if (i.status === "Đã PV") {
+      attended++;
+      roundsByCandidate.set(i.candidateId, (roundsByCandidate.get(i.candidateId) ?? 0) + 1);
+    } else if (i.status === "Ứng viên không đến") noShow++;
+  }
+  const hiredRounds = rows.filter((x) => x.reach >= STAGE.hired && roundsByCandidate.has(x.c.id)).map((x) => roundsByCandidate.get(x.c.id)!);
 
   const daysToHire = rows
     .filter((x) => x.reach >= STAGE.hired)
@@ -282,6 +301,9 @@ export function computeReport(data: Dataset, filter: ReportFilter, today: string
     declined: countDeclined(rows),
     hired: funnel[STAGE.hired],
     avgDaysToHire: average(daysToHire),
+    attended,
+    attendanceBase: attended + noShow,
+    avgRoundsPerHire: average(hiredRounds),
     speed,
     sources,
     reasons,

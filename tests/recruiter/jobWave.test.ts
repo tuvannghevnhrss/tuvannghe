@@ -120,7 +120,8 @@ describe("Excel: cột NgayMo", () => {
   it("là cột thêm ở cuối sheet JD và giữ nguyên khi xuất rồi nhập", async () => {
     const jd = SHEET_COLUMNS.JD.map(([header]) => header);
     expect(jd.slice(0, 9)).toEqual(["MaVT", "TenViTri", "PhongBan", "SoLuong", "HanTuyen", "MoTa", "YeuCau", "TrangThai", "CapNhat"]);
-    expect(jd.at(-1)).toBe("NgayMo");
+    // cột thêm sau 9 cột của bản HTML: ngày mở đợt (vòng 2), tiêu chí PV (vòng 3)
+    expect(jd.slice(-2)).toEqual(["NgayMo", "TieuChiPV"]);
     const data = dataset({ jobs: [job("J", { openedAt: "2026-11-10" })] });
     expect((await xlsxToDataset(await datasetToXlsx(data))).data.jobs[0].openedAt).toBe("2026-11-10");
   });
