@@ -36,6 +36,7 @@ export default function GuidePage() {
             copy toàn bộ câu trả lời, dán lại rồi bấm “Đọc kết quả”. Xem lại, sửa nếu cần, chọn quyết định và lưu.
           </li>
           <li><App to="/ung-vien">Ứng viên</App>: bấm vào một người để đổi trạng thái, nhập lịch phỏng vấn, offer. Kanban cho phép kéo thả.</li>
+          <li><App to="/kho-ung-vien">Kho ứng viên</App>: mỗi người một dòng, gộp các lần ứng tuyển theo SĐT (hoặc email). Mặc định hiện người đã loại, lưu pool hoặc từ chối offer; bấm “Ứng tuyển vị trí mới” để tạo hồ sơ cho vị trí khác, hoặc chấm lại bằng nội dung CV đã lưu mà không cần tải lại file.</li>
           <li><App to="/tin-nhan">Tin nhắn</App>: chọn ứng viên và mẫu, gửi qua email hoặc Zalo của bạn, rồi bấm “Đánh dấu đã gửi”.</li>
           <li><App to="/bao-cao">Báo cáo</App>: chọn kỳ, xem phễu và nguồn hiệu quả, xuất HTML hoặc in PDF gửi quản lý. Tab “Tự dựng bảng” cho chọn cách nhóm và chỉ số; tab “So sánh kỳ” đối chiếu với kỳ trước hoặc cùng kỳ năm trước.</li>
         </ol>
@@ -58,6 +59,7 @@ export default function GuidePage() {
           <li>Không dùng tuổi, giới tính, quê quán, hôn nhân, ngoại hình, tôn giáo làm tiêu chí tuyển chọn.</li>
           <li>File sao lưu chứa dữ liệu cá nhân: chỉ chia sẻ trong nhóm tuyển dụng, và xử lý theo quy định lưu trữ của công ty.</li>
           <li>“Ẩn hồ sơ” chỉ bỏ hồ sơ khỏi danh sách và báo cáo; thông tin vẫn còn trong trình duyệt và file sao lưu.</li>
+          <li>Nội dung chữ của CV đã duyệt được giữ trong trình duyệt này để chấm lại cho vị trí khác (tắt hoặc xóa ở Cài đặt &amp; dữ liệu). Mặc định không có trong file sao lưu; chỉ có khi bạn tick “Kèm nội dung CV”.</li>
           <li>Hàng chờ Phân tích CV lưu nội dung chữ của CV trong trình duyệt này (không lưu file gốc, không có trong file sao lưu). Dùng máy chung: bấm “Xóa hàng chờ” và xóa API key trong Cài đặt sau khi dùng.</li>
         </ul>
       </Section>

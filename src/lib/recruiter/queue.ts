@@ -25,6 +25,8 @@ export type QueueItem = QueueContextInfo & {
   result: AiResult | null;
   form: ReviewForm | null;
   savedId: string;
+  /** Khóa người nếu CV lấy từ kho ứng viên (chấm lại cho vị trí khác), "" nếu là CV mới. */
+  personKey: string;
   /** Thời điểm thêm vào hàng chờ (ms). */
   createdAt: number;
   /** Thời điểm đã lưu thành hồ sơ (ms), 0 nếu chưa. */
@@ -64,6 +66,7 @@ function revive(raw: unknown, now: number): QueueItem | null {
     result: (r.result as AiResult | null) ?? null,
     form: (r.form as ReviewForm | null) ?? null,
     savedId: text(r.savedId),
+    personKey: text(r.personKey),
     createdAt: num(r.createdAt, now),
     savedAt: num(r.savedAt, 0),
   };

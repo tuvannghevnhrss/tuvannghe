@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { ExcelImportError, MAX_IMPORT_BYTES, xlsxToDataset } from "@/lib/recruiter/excel";
 import type { ImportMode } from "@/lib/recruiter/store/RecruiterStore";
 import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
@@ -9,16 +9,29 @@ import { useFileLink } from "./FileLinkContext";
 import { useCvQueue } from "./cvQueue";
 import FileLinkSettings from "./FileLinkSettings";
 import StorageStatus from "./StorageStatus";
+import { useRecruiterData } from "@/lib/recruiter/store/useRecruiter";
+import type { CvTextRecord } from "@/lib/recruiter/types";
 import { Button, Card, useToast } from "./ui";
 import { useBackup } from "./useBackup";
 
-type Preview = { fileName: string; data: Dataset; warnings: string[] };
+type Preview = { fileName: string; data: Dataset; warnings: string[]; cvTexts: CvTextRecord[] };
 
 /** Sao lưu, khôi phục / nhập từ Excel. */
 export default function DataSettings() {
   const store = useRecruiterStore();
   const toast = useToast();
-  const { backup, busy } = useBackup();
+  const [withCv, setWithCv] = useState(false);
+  const { backup, busy } = useBackup({ withCvText: withCv });
+  const { data } = useRecruiterData();
+  const [cvCount, setCvCount] = useState(0);
+  // đếm lại khi dữ liệu đổi (lưu CV mới, đổi khóa người…)
+  useEffect(() => {
+    let alive = true;
+    store.cvTexts.list().then((l) => alive && setCvCount(l.length)).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [store, data]);
   const fileLink = useFileLink();
   const queue = useCvQueue();
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -56,6 +69,11 @@ Liên kết với file ${fileLink.fileName} sẽ được gỡ, để dữ liệ
     try {
       if (mode === "replace" && linked) await fileLink.unlink();
       await store.importAll(preview.data, mode);
+      if (mode === "replace") await store.cvTexts.clear();
+      for (const cv of preview.cvTexts) {
+        if (mode === "replace" || !(await store.cvTexts.get(cv.personKey))) await store.cvTexts.put(cv);
+      }
+      setCvCount((await store.cvTexts.list()).length);
       // hàng chờ thuộc về dữ liệu cũ: thay thế dữ liệu thì bỏ luôn
       if (mode === "replace") await queue.clearAll();
       setPreview(null);
@@ -72,6 +90,7 @@ Liên kết với file ${fileLink.fileName} sẽ được gỡ, để dữ liệ
     ["Ứng viên", preview.data.candidates.filter((r) => !r.hidden).length],
     ["Dòng lịch sử", preview.data.activities.length],
     ["Mẫu tin", preview.data.templates.filter((r) => !r.hidden).length],
+    ...(preview.cvTexts.length ? [["Nội dung CV", preview.cvTexts.length] as [string, number]] : []),
   ];
 
   return (
@@ -83,6 +102,10 @@ Liên kết với file ${fileLink.fileName} sẽ được gỡ, để dữ liệ
         <p>File sao lưu chứa thông tin cá nhân của ứng viên. Chỉ lưu và chia sẻ trong nhóm tuyển dụng.</p>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" onClick={backup} disabled={busy}>Tải bản sao lưu Excel</Button>
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            <input type="checkbox" checked={withCv} onChange={(e) => setWithCv(e.target.checked)} />
+            Kèm nội dung CV đã lưu ({cvCount}) — file sẽ chứa toàn văn CV
+          </label>
           <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium focus-within:ring-2 focus-within:ring-blue-300 hover:border-blue-600 hover:text-blue-700">
             Khôi phục / nhập từ Excel
             <input type="file" accept=".xlsx" className="sr-only" onChange={choose} disabled={working} />
@@ -118,6 +141,22 @@ Liên kết với file ${fileLink.fileName} sẽ được gỡ, để dữ liệ
             </div>
           </div>
         )}
+        <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+          <h3 className="text-sm font-semibold text-slate-900">Nội dung CV lưu trong kho ứng viên</h3>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={data?.settings.saveCvText ?? true} onChange={(e) => void store.saveSettings({ saveCvText: e.target.checked })} />
+            Lưu nội dung chữ của CV sau khi duyệt, để chấm lại cho vị trí khác
+          </label>
+          <p className="text-xs text-slate-500">
+            Chỉ lưu chữ đã đọc từ CV (không lưu file gốc), chỉ nằm trong trình duyệt này. Hiện có <b>{cvCount}</b> CV.
+          </p>
+          <Button variant="danger" disabled={!cvCount} onClick={async () => {
+            if (!confirm(`Xóa nội dung chữ của ${cvCount} CV đã lưu? Hồ sơ ứng viên không bị ảnh hưởng.`)) return;
+            await store.cvTexts.clear();
+            setCvCount(0);
+            toast("Đã xóa nội dung CV đã lưu");
+          }}>Xóa toàn bộ nội dung CV đã lưu</Button>
+        </div>
         <FileLinkSettings />
         <StorageStatus />
       </div>

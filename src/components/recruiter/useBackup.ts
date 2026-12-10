@@ -18,7 +18,7 @@ export function downloadFile(content: BlobPart, fileName: string, type: string) 
 }
 
 /** Tải bản sao lưu Excel của toàn bộ dữ liệu. */
-export function useBackup() {
+export function useBackup(options: { withCvText?: boolean } = {}) {
   const store = useRecruiterStore();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -26,7 +26,7 @@ export function useBackup() {
   async function backup() {
     setBusy(true);
     try {
-      const buffer = await datasetToXlsx(await store.exportAll());
+      const buffer = await datasetToXlsx(await store.exportAll(), { cvTexts: options.withCvText ? await store.cvTexts.list() : undefined });
       downloadFile(buffer, backupFileName(toIsoDate(new Date())), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       await store.markBackedUp();
       toast("Đã tải file sao lưu về máy");

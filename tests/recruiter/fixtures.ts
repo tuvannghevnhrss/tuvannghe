@@ -45,6 +45,7 @@ export const queueItem = (patch: Partial<QueueItem> = {}): QueueItem => ({
   result: null,
   form: null,
   savedId: "",
+  personKey: "",
   createdAt: Date.now() - 1000,
   savedAt: 0,
   ...patch,

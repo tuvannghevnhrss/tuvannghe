@@ -6,6 +6,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { safeLink } from "@/lib/recruiter/candidateViews";
 import { ACTIVITY_LABELS, ALL_STATUSES } from "@/lib/recruiter/constants";
 import { formatDateTime } from "@/lib/recruiter/dates";
+import { formatDate } from "@/lib/recruiter/dates";
 import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Activity, Candidate, Dataset, Status } from "@/lib/recruiter/types";
 import { GradeBadge, StatusBadge } from "./badges";
@@ -50,6 +51,8 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
   const value = (key: TextField) => (edits[key] ?? candidate[key]) as string;
   const set = (key: TextField, v: string) => setEdits((e) => ({ ...e, [key]: v }));
   const dirty = (Object.keys(edits) as (keyof Candidate)[]).filter((k) => edits[k] !== candidate[k]);
+  const others = data.candidates.filter((c) => c.personKey === candidate.personKey && c.id !== candidate.id);
+  const openOther = useOpenCandidate();
   const history = data.activities.filter((a) => a.candidateId === candidate.id).reverse();
   const selectedStatus = status ?? candidate.status;
   const link = safeLink(value("cvLink"));
@@ -198,6 +201,21 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
             {input("receivedDate", "Ngày nhận CV", "date")}
             {input("cvLink", "Link CV")}
           </div>
+
+          {!!others.length && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+              <h3 className="text-xs font-semibold text-slate-600">Các lần ứng tuyển khác của người này</h3>
+              <ul className="mt-1 space-y-1">
+                {others.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" className="text-left text-blue-700 underline" onClick={() => openOther(c.id)}>
+                      {c.jobTitle || "(chưa có vị trí)"} · {c.status} · nhận {formatDate(c.receivedDate)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <h3 className={heading}>Phỏng vấn</h3>
           <div className="grid gap-3 sm:grid-cols-2">

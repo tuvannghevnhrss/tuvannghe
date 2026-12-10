@@ -119,6 +119,7 @@ function useQueueState() {
       result: null,
       form: null,
       savedId: "",
+      personKey: "",
       createdAt: Date.now(),
       savedAt: 0,
     });
@@ -182,6 +183,13 @@ function useQueueState() {
         append(added.map((a) => a.item));
         setSelectedId(added[0].item.id);
         await runPool(added, ({ file, item }) => read(item.id, file));
+      },
+
+      /** Chấm lại một CV đã lưu trong kho ứng viên cho vị trí khác. */
+      addStored(info: QueueContextInfo, stored: { fileName: string; text: string; personKey: string }) {
+        const item = { ...create(info, stored.fileName, "waiting"), text: stored.text, contact: findContacts(stored.text), personKey: stored.personKey };
+        append([item]);
+        setSelectedId(item.id);
       },
 
       addPasted(info: QueueContextInfo) {

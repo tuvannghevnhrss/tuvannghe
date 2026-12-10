@@ -8,7 +8,7 @@ import { buildAnalyzePrompt } from "@/lib/recruiter/ai/prompts";
 import { AI_LIMITS } from "@/lib/recruiter/ai/providers";
 import { findDuplicates, SCREENING_DECISIONS, toCandidateFields, type ReviewForm } from "@/lib/recruiter/analysis";
 import { AI_GRADES } from "@/lib/recruiter/constants";
-import { formatDate } from "@/lib/recruiter/dates";
+import { formatDate, toTimestamp } from "@/lib/recruiter/dates";
 import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Dataset } from "@/lib/recruiter/types";
 import { useAiConfig } from "./AiConfigContext";
@@ -57,14 +57,22 @@ export default function CvReview({ item, data }: { item: QueueItem; data: Datase
     if (!form.fullName.trim()) return toast("Nhập họ tên ứng viên");
     setSaving(true);
     try {
-      const saved = await store.upsert("candidates", {
-        ...toCandidateFields(form, result),
-        jobId: item.jobId,
-        source: item.source,
-        owner: item.owner,
-        receivedDate: item.receivedDate,
-        cvFileName: item.fileName,
-      });
+      const saved = await store.upsert(
+        "candidates",
+        {
+          ...toCandidateFields(form, result),
+          jobId: item.jobId,
+          source: item.source,
+          owner: item.owner,
+          receivedDate: item.receivedDate,
+          cvFileName: item.fileName,
+        },
+        item.personKey ? { createdContent: "Tạo từ kho ứng viên" } : undefined,
+      );
+      // giữ nội dung chữ của CV để chấm lại cho vị trí khác; lỗi ở bước này không làm mất hồ sơ vừa lưu
+      if (data.settings.saveCvText && item.text.trim()) {
+        await store.cvTexts.put({ personKey: saved.personKey, text: item.text, fileName: item.fileName, savedAt: toTimestamp(new Date()) }).catch(() => {});
+      }
       const hasNext = queue.markSaved(item.id, saved.id);
       toast(`Đã lưu ${saved.fullName}${hasNext ? " — chuyển sang CV tiếp theo" : ""}`);
     } catch {
