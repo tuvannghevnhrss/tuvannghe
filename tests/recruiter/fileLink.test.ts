@@ -57,7 +57,7 @@ describe("liên kết file Excel", () => {
 
     expect(await names(file.content)).toEqual(["A thêm nữa", "Của máy A", "Của máy B"]);
     expect(await a.list("candidates")).toHaveLength(3);
-    expect(await a.list("templates")).toHaveLength(9);
+    expect(await a.list("templates")).toHaveLength(11);
   });
 
   it("không ghi đè file không phải dữ liệu tuyển dụng hoặc đọc không trọn vẹn", async () => {

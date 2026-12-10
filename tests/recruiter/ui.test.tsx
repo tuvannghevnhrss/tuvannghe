@@ -303,7 +303,7 @@ describe("giao diện nhà tuyển dụng", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Nạp dữ liệu mẫu" }));
     await screen.findByRole("button", { name: "Gỡ dữ liệu mẫu" }, { timeout: 8000 });
     expect((await store.list("candidates")).length).toBeGreaterThan(200);
-    expect((await store.list("templates")).length).toBe(9);
+    expect((await store.list("templates")).length).toBe(11);
 
     click("Gỡ dữ liệu mẫu");
     await screen.findByRole("button", { name: "Nạp dữ liệu mẫu" }, { timeout: 8000 });

@@ -24,10 +24,10 @@ describe("mẫu tin", () => {
     );
   });
 
-  it("có 9 mẫu mặc định và mọi biến đều điền được", () => {
+  it("có 11 mẫu mặc định và mọi biến đều điền được", () => {
     const vars = buildMessageVars(candidate("1"), job("J"), settings);
     const templates = defaultTemplates();
-    expect(templates).toHaveLength(9);
+    expect(templates).toHaveLength(11);
     for (const t of templates) expect(fillTemplate(t.subject + t.body, vars)).not.toMatch(/\{\w+\}/);
   });
 });

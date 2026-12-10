@@ -66,7 +66,7 @@ describe("mergeDatasets", () => {
     const edited = defaultTemplates();
     edited[0] = { ...edited[0], body: "Đã sửa", updatedAt: NEW };
     const merged = mergeDatasets(dataset({ templates: edited }), dataset({ templates: defaultTemplates() }));
-    expect(merged.templates).toHaveLength(9);
+    expect(merged.templates).toHaveLength(11);
     expect(merged.templates[0].body).toBe("Đã sửa");
   });
 });

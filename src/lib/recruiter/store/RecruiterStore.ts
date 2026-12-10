@@ -84,6 +84,14 @@ export interface RecruiterStore {
   softDelete(name: CollectionName, id: string): Promise<void>;
   /** Tạo nhiều hồ sơ trong một giao dịch, mỗi hồ sơ một dòng nhật ký "Tạo hồ sơ" với nội dung createdContent. */
   createCandidates(drafts: Draft<"candidates">[], createdContent: string): Promise<Candidate[]>;
+  /**
+   * Ẩn danh hóa mọi hồ sơ của một người (kể cả hồ sơ đã ẩn khỏi danh sách): xóa họ tên, SĐT, email, link CV, ghi chú tự do,
+   * nội dung CV đã lưu và nội dung nhật ký / nhận xét phỏng vấn; giữ vị trí, nguồn, trạng thái, ngày, điểm. KHÔNG hoàn tác được.
+   * Trả về số hồ sơ đã ẩn danh.
+   */
+  anonymizePerson(personKey: string, reason: "expired" | "refused" | "requested"): Promise<number>;
+  /** Gia hạn lưu hồ sơ của một người thêm số tháng kể từ hôm nay; ghi nhật ký kèm lý do. Trả về ngày hết hạn mới. */
+  extendRetention(personKey: string, months: number, reason: string): Promise<string>;
   /** Áp dụng một thay đổi cho nhiều hồ sơ trong một giao dịch, ghi nhật ký từng hồ sơ. count = số hồ sơ thật sự đổi. */
   bulkUpdate(ids: string[], change: BulkChange): Promise<{ count: number; undo: BulkUndo }>;
   /** Khôi phục các hồ sơ về bản trước thao tác và xóa các dòng nhật ký thao tác đã tạo. */

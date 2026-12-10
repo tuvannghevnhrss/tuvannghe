@@ -1,5 +1,5 @@
 /** Dữ liệu khởi tạo cho người dùng mới (giống defaultData() của bản HTML). */
-import { DEFAULT_PROBATION_DAYS, DEFAULT_SOURCES } from "./constants";
+import { DEFAULT_PROBATION_DAYS, DEFAULT_RETENTION_MONTHS, DEFAULT_SOURCES } from "./constants";
 import { addDays } from "./dates";
 import { defaultTemplates, SEED_TIMESTAMP } from "./templates";
 import type { Dataset } from "./types";
@@ -39,6 +39,7 @@ export function defaultDataset(today: string): Dataset {
       currentUserName: "",
       saveCvText: true,
       probationDays: DEFAULT_PROBATION_DAYS,
+      retentionMonths: DEFAULT_RETENTION_MONTHS,
       importMappings: {},
     },
   };

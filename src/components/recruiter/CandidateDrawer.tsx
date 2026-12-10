@@ -11,6 +11,7 @@ import { formatMoney, offerDeltaPercent, parseSalary } from "@/lib/recruiter/sal
 import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Activity, Candidate, Dataset, Status } from "@/lib/recruiter/types";
 import { GradeBadge, StatusBadge } from "./badges";
+import ConsentBlock from "./ConsentBlock";
 import ContactBlock from "./ContactBlock";
 import InterviewBlock from "./InterviewBlock";
 import { DateInput, TimeInput } from "./DateInput";
@@ -257,6 +258,7 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
           {input("reason", "Lý do loại / từ chối")}
           {area("note", "Ghi chú chung")}
           {area("hrNote", "Nhận xét HR")}
+          <ConsentBlock key={`${candidate.id}-${candidate.anonymizedAt}`} candidate={candidate} />
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" onClick={saveInfo} disabled={busy}>Lưu thông tin</Button>
             <span className="flex-1" />

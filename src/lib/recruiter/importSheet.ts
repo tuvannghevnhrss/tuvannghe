@@ -31,6 +31,7 @@ export const IMPORT_FIELDS = [
   { key: "yearsExp", label: "Kinh nghiệm", exact: ["kinh nghiem", "so nam kinh nghiem", "nam kinh nghiem", "experience", "years of experience", "years exp"], has: ["kinh nghiem", "experience"] },
   { key: "expectedSalary", label: "Lương mong muốn", exact: ["luong", "luong mong muon", "muc luong mong muon", "expected salary", "salary expectation", "muc luong", "salary"], has: ["luong mong muon", "expected salary", "salary", "luong"] },
   { key: "note", label: "Ghi chú", exact: ["ghi chu", "note", "notes", "nhan xet", "comment", "comments"], has: ["ghi chu", "note", "nhan xet"] },
+  { key: "consentStatus", label: "Đồng ý xử lý dữ liệu", exact: ["dong y", "dong y xu ly du lieu", "dong y luu ho so", "consent", "gdpr consent"], has: ["dong y", "consent"] },
   { key: "cvText", label: "Nội dung CV", exact: ["noi dung cv", "cv text", "cv content", "tom tat cv", "cv noi dung"], has: ["noi dung cv", "cv text", "cv content"] },
 ] as const satisfies readonly FieldSpec[];
 
@@ -283,6 +284,15 @@ export type ImportContext = {
   jobFromColumn: boolean;
 };
 
+/** "Đồng ý", "có", "yes", "x"… → Đã đồng ý; "Từ chối", "không"… → Từ chối; còn lại (kể cả trống) → Chưa xác nhận. */
+export function parseConsent(raw: string | undefined): "Đã đồng ý" | "Chưa xác nhận" | "Từ chối" {
+  const v = normalizeHeader(raw ?? "");
+  if (!v) return "Chưa xác nhận";
+  if (/^(khong|tu choi|no|n|0|false|refused)/.test(v)) return "Từ chối";
+  if (/^(dong y|co|yes|y|x|1|true|ok|agree|da dong y)/.test(v)) return "Đã đồng ý";
+  return "Chưa xác nhận";
+}
+
 export type PlannedImport = { line: number; draft: Partial<Candidate>; cvText: string };
 
 /** Hồ sơ sẽ tạo (bỏ dòng thiếu tên; bỏ dòng trùng nếu chọn "Bỏ qua"). Không trạng thái, không điểm AI. */
@@ -307,6 +317,9 @@ export function planImport(rows: ClassifiedRow[], ctx: ImportContext): PlannedIm
           yearsExp: v.yearsExp ?? "",
           expectedSalary: v.expectedSalary ?? "",
           note: v.note ?? "",
+          ...(v.consentStatus?.trim()
+            ? { consentStatus: parseConsent(v.consentStatus), consentDate: parseConsent(v.consentStatus) === "Chưa xác nhận" ? "" : ctx.today, consentNote: "Theo file nhập" }
+            : {}),
         },
       };
     });

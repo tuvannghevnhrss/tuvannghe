@@ -29,6 +29,10 @@ const SEEDS: Seed[] = [
     "Chào {ho_ten},\n\nCảm ơn bạn đã quan tâm và dành thời gian cho vị trí {vi_tri} tại {cong_ty}. Sau khi cân nhắc kỹ, chúng tôi rất tiếc chưa thể tiếp tục cùng bạn ở vị trí này.\n\nHồ sơ của bạn sẽ được lưu lại và chúng tôi sẽ liên hệ khi có cơ hội phù hợp hơn. Chúc bạn nhiều thành công!\n\nTrân trọng,\n{nguoi_phu_trach}\n{cong_ty}"],
   ["Chào mừng nhận việc", "Email", "", "[{cong_ty}] Chào mừng bạn gia nhập - thông tin ngày đầu đi làm",
     "Chào {ho_ten},\n\nChào mừng bạn gia nhập {cong_ty}! Thông tin ngày đầu đi làm:\n\n- Ngày: {ngay_nhan_viec}, có mặt lúc 8:00\n- Địa điểm: {dia_diem}\n- Mang theo: CCCD, sổ BHXH (nếu có), bằng cấp bản sao\n- Liên hệ khi đến: {nguoi_phu_trach} - {sdt_lien_he}\n\nHẹn gặp bạn!\n{cong_ty}"],
+  ["Xin đồng ý lưu hồ sơ", "Email", "", "[{cong_ty}] Xin phép lưu hồ sơ ứng tuyển của bạn",
+    "Chào {ho_ten},\n\nCảm ơn bạn đã ứng tuyển vị trí {vi_tri} tại {cong_ty}. Để có thể liên hệ khi có cơ hội phù hợp, chúng tôi xin phép lưu thông tin hồ sơ của bạn (họ tên, liên hệ, CV, kết quả trao đổi) trong {thoi_han_luu} tháng, chỉ dùng cho mục đích tuyển dụng của {cong_ty}.\n\nBạn vui lòng phản hồi email này với nội dung \"Đồng ý\" nếu bạn đồng ý. Nếu không đồng ý, hoặc muốn chúng tôi xóa thông tin của bạn bất cứ lúc nào, bạn cứ báo lại, chúng tôi sẽ xử lý.\n\nTrân trọng,\n{nguoi_phu_trach}\n{cong_ty} - {sdt_lien_he}"],
+  ["Xin đồng ý lưu hồ sơ (Zalo)", "Zalo", "", "",
+    "Chào {ho_ten}, {cong_ty} xin phép lưu hồ sơ ứng tuyển của bạn trong {thoi_han_luu} tháng để liên hệ khi có vị trí phù hợp (chỉ dùng cho tuyển dụng). Bạn nhắn lại \"Đồng ý\" giúp mình nhé. Nếu không đồng ý hoặc muốn xóa thông tin, bạn cứ báo, mình xử lý ngay ạ."],
 ];
 
 export function defaultTemplates(): MessageTemplate[] {
@@ -58,6 +62,7 @@ export function buildMessageVars(candidate: Candidate, job: Job | undefined, set
     muc_luong: candidate.offerSalary || "[mức lương]",
     han_phan_hoi: candidate.offerDeadline ? formatDate(candidate.offerDeadline) : "[hạn phản hồi]",
     ngay_nhan_viec: candidate.startDate ? formatWeekdayDate(candidate.startDate) : "[ngày nhận việc]",
+    thoi_han_luu: String(settings.retentionMonths ?? 12),
     nguoi_phu_trach: candidate.owner || settings.currentUserName,
     cong_ty: settings.companyName,
     sdt_lien_he: settings.contactPhone,

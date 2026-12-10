@@ -88,6 +88,11 @@ export const RECOMMENDATIONS = ["Đạt", "Cân nhắc", "Không đạt"] as con
 /** Tiêu chí chung thêm vào mọi phiếu đánh giá. */
 export const INTERVIEW_COMMON_CRITERIA = ["Giao tiếp", "Thái độ", "Phù hợp văn hóa"] as const;
 
+export const CONSENT_STATUSES = ["Đã đồng ý", "Chưa xác nhận", "Từ chối"] as const;
+/** Thời hạn lưu hồ sơ cho chọn (tháng) và mặc định. */
+export const RETENTION_OPTIONS = [6, 12, 24, 36] as const;
+export const DEFAULT_RETENTION_MONTHS = 12;
+
 export const DEFAULT_SOURCES = [
   "TopCV",
   "VietnamWorks",

@@ -7,6 +7,8 @@ import { interviewLog, fillInterviews, legacyFields, scheduleChanged } from "../
 import { fillOpenedAt, withOpenedAt } from "../jobs";
 import { fillPersonKeys, personKeyOf, withPersonKeys } from "../people";
 import { fillSalaryValues, parseSalary } from "../salary";
+import { addMonths, ANON_REASONS, anonymizeCandidate, anonymizeInterview, anonymizeTask, redactActivity, retentionLabel } from "../privacy";
+import { defaultTemplates } from "../templates";
 import type { QueueItem } from "../queue";
 import { mergeDatasets } from "../merge";
 import { activitySchema, candidateSchema, datasetSchema, interviewSchema, jobSchema, settingsSchema, sourceCostSchema, taskSchema, templateSchema } from "../schema";
@@ -51,7 +53,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
   if (!userId) throw new Error("Thiếu user id");
   const name = databaseName(userId);
 
-  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 7, {
+  const db: IDBPDatabase<RecruiterDB> = await openDB<RecruiterDB>(name, 8, {
     async upgrade(database, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         database.createObjectStore("jobs", { keyPath: "id" });
@@ -69,6 +71,13 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       }
       // v3: hàng chờ phân tích CV
       if (oldVersion < 3) database.createObjectStore("cvQueue", { keyPath: "id" });
+      // v8: thêm mẫu tin "Xin đồng ý lưu hồ sơ" cho người đã dùng từ trước
+      if (oldVersion >= 1 && oldVersion < 8) {
+        const store = transaction.objectStore("templates");
+        for (const t of defaultTemplates().filter((x) => x.name.startsWith("Xin đồng ý"))) {
+          if (!(await store.get(t.id))) await store.put(t);
+        }
+      }
       // v7: chi phí tuyển dụng theo nguồn; điền số tiền lương tách từ chuỗi cho hồ sơ cũ
       if (oldVersion < 7) {
         database.createObjectStore("sourceCosts", { keyPath: "id" });
@@ -175,7 +184,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
     return { jobs, candidates, templates, tasks, interviews, sourceCosts, activities, settings };
   }
 
-  async function log(tx: WriteTx, entry: Omit<Activity, "id" | "at" | "by">): Promise<Activity> {
+  async function log(tx: WriteTx, entry: Omit<Activity, "id" | "at" | "by" | "redacted">): Promise<Activity> {
     const settings = await readSettings(tx);
     const activity = activitySchema.parse({ ...entry, id: newId(), at: timestamp(), by: settings.currentUserName });
     await tx.objectStore("activities").add(activity);
@@ -440,13 +449,59 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
       });
     },
 
+    async anonymizePerson(personKey, reason) {
+      const result = await write(async (tx) => {
+        const candidates = (await tx.objectStore("candidates").getAll()).filter((c) => (c.personKey || personKeyOf(c)) === personKey);
+        if (!candidates.length) return { ids: [] as string[] };
+        const stamp = timestamp();
+        const anonKey = `i:anon-${newId()}`;
+        const ids = candidates.map((c) => c.id);
+        for (const c of candidates) await tx.objectStore("candidates").put(anonymizeCandidate(c, anonKey, stamp));
+        for (const id of ids) {
+          for (const a of await tx.objectStore("activities").index("byCandidate").getAll(id)) await tx.objectStore("activities").put(redactActivity(a));
+          for (const i of await tx.objectStore("interviews").index("byCandidate").getAll(id)) await tx.objectStore("interviews").put(anonymizeInterview(i, stamp));
+        }
+        for (const t of await tx.objectStore("tasks").getAll()) if (ids.includes(t.candidateId)) await tx.objectStore("tasks").put(anonymizeTask(t, stamp));
+        await tx.objectStore("cvTexts").delete(personKey);
+        // dòng nhật ký này không chứa dữ liệu cá nhân
+        for (const id of ids) await log(tx, { candidateId: id, type: "update", fromStatus: "", toStatus: "", content: `Ẩn danh hóa hồ sơ (${ANON_REASONS[reason]})` });
+        await touch(tx);
+        return { ids };
+      });
+      if (result.ids.length) {
+        // hàng chờ phân tích CV còn giữ nội dung CV của người này
+        const queued = await db.getAll("cvQueue");
+        const doomed = queued.filter((q) => q.personKey === personKey || result.ids.includes(q.candidateId) || result.ids.includes(q.savedId)).map((q) => q.id);
+        if (doomed.length) {
+          const tx = db.transaction("cvQueue", "readwrite");
+          await Promise.all([...doomed.map((id) => tx.store.delete(id)), tx.done]);
+        }
+      }
+      return result.ids.length;
+    },
+
+    async extendRetention(personKey, months, reason) {
+      return write(async (tx) => {
+        const candidates = (await tx.objectStore("candidates").getAll()).filter((c) => (c.personKey || personKeyOf(c)) === personKey && !c.anonymizedAt);
+        const until = addMonths(today(), months);
+        const stamp = timestamp();
+        for (const c of candidates) await tx.objectStore("candidates").put({ ...c, retentionUntil: until, updatedAt: stamp });
+        const first = candidates[0];
+        if (first) {
+          await log(tx, { candidateId: first.id, type: "update", fromStatus: "", toStatus: "", content: `Gia hạn lưu hồ sơ đến ${retentionLabel(until)}${reason.trim() ? `: ${reason.trim()}` : ""}` });
+        }
+        await touch(tx);
+        return until;
+      });
+    },
+
     async bulkUpdate(ids, change) {
       return write(async (tx) => {
         const store = tx.objectStore("candidates");
         const before: Candidate[] = [];
         const activityIds: string[] = [];
         const stamp = timestamp();
-        const record = async (entry: Omit<Activity, "id" | "at" | "by">) => activityIds.push((await log(tx, entry)).id);
+        const record = async (entry: Omit<Activity, "id" | "at" | "by" | "redacted">) => activityIds.push((await log(tx, entry)).id);
 
         for (const id of new Set(ids)) {
           const existing = await store.get(id);

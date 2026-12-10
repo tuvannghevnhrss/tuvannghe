@@ -4,7 +4,7 @@
  */
 import type { Cell, Workbook, Worksheet } from "exceljs";
 import { compareActivities } from "./candidates";
-import { ACTIVITY_LABELS, ACTIVITY_TYPES, ALL_STATUSES, CHANNELS, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS } from "./constants";
+import { ACTIVITY_LABELS, ACTIVITY_TYPES, ALL_STATUSES, CHANNELS, CONSENT_STATUSES, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS } from "./constants";
 import { datasetSchema } from "./schema";
 import type { ActivityType, CvTextRecord, Dataset, ExtraColumns, Settings } from "./types";
 
@@ -36,10 +36,12 @@ export const SHEET_COLUMNS = {
     ["GhiChu", "note"], ["NgayTao", "createdAt", "stamp"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
     ["MaNguoi", "personKey"], ["LuongMongMuon", "expectedSalary"], ["LuongMongMuonSo", "expectedSalaryValue", "score"],
     ["LuongOfferSo", "offerSalaryValue", "score"], ["NgayHetThuViec", "probationEndDate", "date"], ["GhiChuThuViec", "probationNote"],
+    ["DongYXuLyDuLieu", "consentStatus"], ["NgayDongY", "consentDate", "date"], ["GhiChuDongY", "consentNote"],
+    ["GiaHanLuuDen", "retentionUntil", "date"], ["NgayAnDanh", "anonymizedAt", "stamp"],
   ],
   LichSu: [
     ["MaLS", "id"], ["MaUV", "candidateId"], ["ThoiGian", "at", "stamp"], ["HanhDong", "type"],
-    ["TuTrangThai", "fromStatus"], ["DenTrangThai", "toStatus"], ["NoiDung", "content"], ["NguoiThucHien", "by"],
+    ["TuTrangThai", "fromStatus"], ["DenTrangThai", "toStatus"], ["NoiDung", "content"], ["NguoiThucHien", "by"], ["DaAnDanh", "redacted", "flag"],
   ],
   PhongVan: [
     ["MaPV", "id"], ["MaUV", "candidateId"], ["Vong", "round", "int"], ["LoaiVong", "kind"], ["NgayPV", "date", "date"],
@@ -137,6 +139,7 @@ function settingRows(settings: Settings): CellOut[][] {
     ...LIST_KEYS.flatMap(([key, field]) => settings[field].map((v) => [key, v])),
     ["LuuNoiDungCV", settings.saveCvText ? "1" : "0"],
     ["SoNgayThuViec", String(settings.probationDays)],
+    ["SoThangLuuHoSo", String(settings.retentionMonths)],
     ...Object.entries(settings.importMappings).map(([source, map]) => ["GhepCot", JSON.stringify([source, map])]),
     ...(settings.extra ?? []).map((r) => [r.type, r.value]),
   ];
@@ -311,6 +314,7 @@ function readSettings(wb: Workbook): Settings {
     saveCvText: true,
     importMappings: {},
     probationDays: 60,
+    retentionMonths: 12,
   };
   const extra: { type: string; value: string }[] = [];
   for (const { cells } of readRows(wb.getWorksheet("CaiDat"))) {
@@ -324,6 +328,11 @@ function readSettings(wb: Workbook): Settings {
       } catch {
         // dòng cấu hình hỏng: bỏ qua
       }
+      continue;
+    }
+    if (type === "SoThangLuuHoSo") {
+      const n = Number(value);
+      if (Number.isFinite(n) && n >= 1 && n <= 120) settings.retentionMonths = Math.trunc(n);
       continue;
     }
     if (type === "SoNgayThuViec") {
@@ -370,6 +379,7 @@ export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Datase
   restrict(candidates, "status", ALL_STATUSES, "Mới", "Sheet UngVien", warnings);
   restrict(candidates, "aiGrade", ["A", "B", "C"], "", "Sheet UngVien", warnings);
   restrict(templates, "channel", CHANNELS, "Email", "Sheet MauTin", warnings);
+  restrict(candidates, "consentStatus", CONSENT_STATUSES, "Chưa xác nhận", "Sheet UngVien", warnings);
   restrict(interviews, "kind", INTERVIEW_KINDS, "Khác", "Sheet PhongVan", warnings);
   restrict(interviews, "status", INTERVIEW_STATUSES, "Đã hẹn", "Sheet PhongVan", warnings);
   restrict(interviews, "recommendation", RECOMMENDATIONS, "", "Sheet PhongVan", warnings);

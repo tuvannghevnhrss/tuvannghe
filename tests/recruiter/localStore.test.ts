@@ -23,7 +23,7 @@ describe("localStore", () => {
     const userId = crypto.randomUUID();
     const [a, b] = await Promise.all([open(userId), open(userId)]);
     expect(await a.list("jobs")).toHaveLength(1);
-    expect(await b.list("templates")).toHaveLength(9);
+    expect(await b.list("templates")).toHaveLength(11);
     expect((await a.getSettings()).sources).toHaveLength(9);
     expect((await a.getMeta()).pristine).toBe(true);
   });
@@ -87,8 +87,8 @@ describe("localStore", () => {
   it("xóa mềm: ẩn khỏi danh sách nhưng vẫn xuất ra", async () => {
     const store = await open();
     await store.softDelete("templates", "MT-default-1");
-    expect(await store.list("templates")).toHaveLength(8);
-    expect((await store.exportAll()).templates).toHaveLength(9);
+    expect(await store.list("templates")).toHaveLength(10);
+    expect((await store.exportAll()).templates).toHaveLength(11);
   });
 
   it("addActivity ghi tin đã gửi và báo cho người nghe", async () => {

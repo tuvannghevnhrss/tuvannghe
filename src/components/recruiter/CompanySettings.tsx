@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { RETENTION_OPTIONS } from "@/lib/recruiter/constants";
 import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
 import type { Settings } from "@/lib/recruiter/types";
 import { Button, Card, Field, inputClass, useToast } from "./ui";
@@ -20,6 +21,7 @@ export default function CompanySettings({ settings }: { settings: Settings }) {
     staff: settings.staff.join("\n"),
     currentUserName: settings.currentUserName,
     probationDays: String(settings.probationDays),
+    retentionMonths: String(settings.retentionMonths),
   });
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -33,6 +35,7 @@ export default function CompanySettings({ settings }: { settings: Settings }) {
       sources: toLines(form.sources),
       staff: toLines(form.staff),
       probationDays: Math.max(0, Math.min(365, Math.trunc(Number(form.probationDays) || 0))),
+      retentionMonths: Number(form.retentionMonths) || 12,
     };
     // chỉ ghi phần dùng chung khi thực sự đổi, để "Tôi là" không làm máy này đè cài đặt khi gộp
     const changed = Object.entries(shared).some(
@@ -69,6 +72,11 @@ export default function CompanySettings({ settings }: { settings: Settings }) {
           </Field>
           <Field label="Số ngày thử việc mặc định">
             <input type="number" min={0} max={365} className={inputClass} value={form.probationDays} onChange={(e) => set("probationDays", e.target.value)} />
+          </Field>
+          <Field label="Thời hạn lưu hồ sơ ứng viên">
+            <select className={inputClass} value={form.retentionMonths} onChange={(e) => set("retentionMonths", e.target.value)}>
+              {[...new Set([...RETENTION_OPTIONS, settings.retentionMonths])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m} tháng kể từ lần hoạt động cuối</option>)}
+            </select>
           </Field>
           <Field label="Tôi là (ghi vào lịch sử thao tác trên máy này)">
             <input list="staff-options" className={inputClass} value={form.currentUserName} onChange={(e) => set("currentUserName", e.target.value)} />

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FunnelCard, KpiRow, SourceCard } from "@/components/recruiter/ReportView";
+import RetentionBanner from "@/components/recruiter/RetentionBanner";
 import SampleData from "@/components/recruiter/SampleData";
 import TasksCard from "@/components/recruiter/TasksCard";
 import TodoPanel from "@/components/recruiter/TodoPanel";
@@ -25,6 +26,7 @@ export default function RecruiterHomePage() {
     <>
       <style>{REPORT_CSS}</style>
       <SampleData />
+      <RetentionBanner />
       {!data.candidates.length && (
         <Card title="Bắt đầu">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-700">

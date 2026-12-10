@@ -17,7 +17,10 @@ function mergeById<T extends Versioned>(base: T[], local: T[]): T[] {
 /** Nhật ký chỉ thêm: hợp theo id, sắp theo thời gian. */
 function mergeActivities(base: Activity[], local: Activity[]): Activity[] {
   const map = new Map(base.map((r) => [r.id, r]));
-  for (const r of local) if (!map.has(r.id)) map.set(r.id, r);
+  for (const r of local) {
+    const have = map.get(r.id);
+    if (!have || (r.redacted && !have.redacted)) map.set(r.id, r);
+  }
   return [...map.values()].sort(compareActivities);
 }
 

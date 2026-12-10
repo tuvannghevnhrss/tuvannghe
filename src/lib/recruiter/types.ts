@@ -3,11 +3,12 @@
  * Ngày: "YYYY-MM-DD". Thời điểm: "YYYY-MM-DD HH:mm:ss" theo giờ máy (như bản HTML,
  * để so sánh chuỗi khi gộp dữ liệu hai bên vẫn đúng). Ô trống là chuỗi rỗng.
  */
-import type { ACTIVITY_TYPES, AI_GRADES, CHANNELS, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS, Status } from "./constants";
+import type { ACTIVITY_TYPES, AI_GRADES, CHANNELS, CONSENT_STATUSES, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS, Status } from "./constants";
 
 export type { Status };
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export type Channel = (typeof CHANNELS)[number];
+export type ConsentStatus = (typeof CONSENT_STATUSES)[number];
 export type AiGrade = (typeof AI_GRADES)[number] | "";
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
@@ -73,6 +74,14 @@ export type Candidate = Entity & {
   /** Hạn thử việc; trống thì tính từ ngày nhận việc + số ngày thử việc mặc định. */
   probationEndDate: string;
   probationNote: string;
+  /** Đồng ý cho xử lý dữ liệu cá nhân. */
+  consentStatus: ConsentStatus;
+  consentDate: string;
+  consentNote: string;
+  /** Gia hạn lưu hồ sơ đến ngày này (YYYY-MM-DD); trống = theo thời hạn chung. */
+  retentionUntil: string;
+  /** Thời điểm đã ẩn danh hóa (không hoàn tác được); trống = chưa. */
+  anonymizedAt: string;
   /** Mức lương ứng viên mong muốn, chữ như ứng viên/CV ghi (vd "15-18 triệu"). */
   expectedSalary: string;
   /** Số tiền VND/tháng tự tách từ chuỗi lương; null nếu không tách được. */
@@ -143,6 +152,8 @@ export type Activity = {
   toStatus: Status | "";
   content: string;
   by: string;
+  /** Nội dung đã bị xóa khi ẩn danh hóa; khi gộp dữ liệu, bản đã xóa luôn thắng. */
+  redacted: boolean;
   extra?: ExtraColumns;
 };
 
@@ -167,6 +178,8 @@ export type Settings = {
   saveCvText: boolean;
   /** Số ngày thử việc mặc định. */
   probationDays: number;
+  /** Thời hạn lưu hồ sơ (tháng) tính từ lần hoạt động cuối của người. */
+  retentionMonths: number;
   /** Bộ ghép cột khi nhập từ Excel/CSV, theo tên nguồn: trường → tên cột. */
   importMappings: Record<string, Record<string, string>>;
   /** Dòng cấu hình lạ trong sheet CaiDat. */

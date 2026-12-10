@@ -1,6 +1,6 @@
 /** Zod schema cho từng entity và cho kết quả AI. */
 import { z } from "zod";
-import { ACTIVITY_TYPES, AI_GRADES, ALL_STATUSES, CHANNELS, DEFAULT_PROBATION_DAYS, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS } from "./constants";
+import { ACTIVITY_TYPES, AI_GRADES, ALL_STATUSES, CHANNELS, CONSENT_STATUSES, DEFAULT_PROBATION_DAYS, DEFAULT_RETENTION_MONTHS, INTERVIEW_KINDS, INTERVIEW_STATUSES, JOB_STATUSES, RECOMMENDATIONS } from "./constants";
 
 const status = z.enum(ALL_STATUSES);
 const statusOrEmpty = z.union([status, z.literal("")]);
@@ -63,6 +63,11 @@ export const candidateSchema = z.object({
   startDate: text,
   probationEndDate: text,
   probationNote: text,
+  consentStatus: z.enum(CONSENT_STATUSES).default("Chưa xác nhận"),
+  consentDate: text,
+  consentNote: text,
+  retentionUntil: text,
+  anonymizedAt: text,
   expectedSalary: text,
   expectedSalaryValue: z.number().nullable().default(null),
   offerSalaryValue: z.number().nullable().default(null),
@@ -80,6 +85,7 @@ export const activitySchema = z.object({
   toStatus: statusOrEmpty.default(""),
   content: text,
   by: text,
+  redacted: z.boolean().default(false),
   extra,
 });
 
@@ -143,6 +149,7 @@ export const settingsSchema = z.object({
   currentUserName: text,
   saveCvText: z.boolean().default(true),
   probationDays: z.number().int().min(0).max(365).default(DEFAULT_PROBATION_DAYS),
+  retentionMonths: z.number().int().min(1).max(120).default(DEFAULT_RETENTION_MONTHS),
   importMappings: z.record(z.string(), z.record(z.string(), z.string())).default({}),
   extra: z.array(z.object({ type: z.string(), value: z.string() })).optional(),
 });

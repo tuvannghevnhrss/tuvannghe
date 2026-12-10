@@ -55,6 +55,9 @@ const FIELD_LABELS: Partial<Record<keyof Candidate, string>> = {
   expectedSalary: "Lương mong muốn",
   probationEndDate: "Hạn thử việc",
   probationNote: "Ghi chú thử việc",
+  consentStatus: "Đồng ý xử lý dữ liệu",
+  consentDate: "Ngày xác nhận đồng ý",
+  consentNote: "Ghi chú đồng ý",
 };
 
 /** Hạn thử việc: ngày đã nhập, nếu chưa có thì ngày nhận việc + số ngày thử việc mặc định; "" nếu chưa có ngày nhận việc. */
