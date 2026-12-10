@@ -239,6 +239,7 @@ describe("giao diện", () => {
     mount(<CandidatesPage />);
     fireEvent.click(await screen.findByText("Trần An", { selector: "td button" }));
     const drawer = () => within(screen.getByRole("dialog"));
+    fireEvent.click(drawer().getByRole("tab", { name: /^Dữ liệu cá nhân/ }));
     fireEvent.click(drawer().getByRole("button", { name: "Đánh dấu đã đồng ý" }));
     await waitFor(async () => {
       const s = await createLocalStore({ userId });

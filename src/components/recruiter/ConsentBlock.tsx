@@ -1,21 +1,34 @@
 "use client";
 
-/** Đồng ý xử lý dữ liệu của một hồ sơ, và nút xóa dữ liệu theo yêu cầu của ứng viên. */
+/**
+ * Đồng ý xử lý dữ liệu của một hồ sơ (tab "Dữ liệu cá nhân" của ngăn chi tiết), và nút xóa dữ liệu theo yêu cầu của ứng viên.
+ * Các ô sửa được dùng chung bộ nhớ chỉnh sửa của ngăn chi tiết, lưu bằng nút "Lưu thay đổi" chung; hai nút hành động có hiệu lực ngay.
+ */
 import { useState } from "react";
 import { CONSENT_STATUSES } from "@/lib/recruiter/constants";
 import { toIsoDate } from "@/lib/recruiter/dates";
 import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
-import type { Candidate, ConsentStatus } from "@/lib/recruiter/types";
+import type { Candidate } from "@/lib/recruiter/types";
 import { DateInput } from "./DateInput";
 import { AnonymizeConfirm } from "./PrivacySettings";
 import { Button, Field, inputClass, useToast } from "./ui";
 
-export default function ConsentBlock({ candidate }: { candidate: Candidate }) {
+type ConsentField = "consentStatus" | "consentDate" | "consentNote";
+
+export default function ConsentBlock({
+  candidate,
+  value,
+  set,
+  onSaved,
+}: {
+  candidate: Candidate;
+  value: (key: ConsentField) => string;
+  set: (key: ConsentField, v: string) => void;
+  /** Báo cho ngăn chi tiết bỏ các trường vừa được lưu ngay khỏi phần "chưa lưu". */
+  onSaved: (keys: ConsentField[]) => void;
+}) {
   const store = useRecruiterStore();
   const toast = useToast();
-  const [status, setStatus] = useState<ConsentStatus>(candidate.consentStatus);
-  const [date, setDate] = useState(candidate.consentDate);
-  const [note, setNote] = useState(candidate.consentNote);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -27,13 +40,12 @@ export default function ConsentBlock({ candidate }: { candidate: Candidate }) {
     );
   }
 
-  const dirty = status !== candidate.consentStatus || date !== candidate.consentDate || note !== candidate.consentNote;
-
-  async function save(next: { consentStatus: ConsentStatus; consentDate: string; consentNote: string }) {
+  async function markConsented() {
     setBusy(true);
     try {
-      await store.upsert("candidates", { id: candidate.id, ...next });
-      toast("Đã lưu thông tin đồng ý xử lý dữ liệu");
+      await store.upsert("candidates", { id: candidate.id, consentStatus: "Đã đồng ý", consentDate: toIsoDate(new Date()), consentNote: value("consentNote") });
+      onSaved(["consentStatus", "consentDate", "consentNote"]);
+      toast("Đã ghi nhận đồng ý xử lý dữ liệu");
     } catch {
       toast("Không lưu được. Hãy thử lại.");
     } finally {
@@ -55,25 +67,25 @@ export default function ConsentBlock({ candidate }: { candidate: Candidate }) {
   }
 
   return (
-    <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-      <h3 className="text-xs font-semibold text-slate-600">Đồng ý xử lý dữ liệu cá nhân</h3>
+    <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
+      <h3 className="text-sm font-semibold text-slate-900">Đồng ý xử lý dữ liệu cá nhân</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Trạng thái">
-          <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as ConsentStatus)}>
+          <select className={inputClass} value={value("consentStatus")} onChange={(e) => set("consentStatus", e.target.value)}>
             {CONSENT_STATUSES.map((s) => <option key={s}>{s}</option>)}
           </select>
         </Field>
-        <Field label="Ngày xác nhận"><DateInput value={date} onChange={setDate} /></Field>
+        <Field label="Ngày xác nhận"><DateInput value={value("consentDate")} onChange={(v) => set("consentDate", v)} /></Field>
         <Field label="Ghi chú (đồng ý qua đâu, ngày nào…)" className="sm:col-span-2">
-          <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="vd: Đồng ý qua email / Điều khoản trên TopCV" />
+          <input className={inputClass} value={value("consentNote")} onChange={(e) => set("consentNote", e.target.value)} placeholder="vd: Đồng ý qua email / Điều khoản trên TopCV" />
         </Field>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="primary" disabled={busy || !dirty} onClick={() => save({ consentStatus: status, consentDate: date, consentNote: note })}>Lưu</Button>
-        <Button size="sm" disabled={busy} onClick={() => save({ consentStatus: "Đã đồng ý", consentDate: toIsoDate(new Date()), consentNote: note })}>Đánh dấu đã đồng ý</Button>
+        <Button size="sm" disabled={busy} onClick={markConsented}>Đánh dấu đã đồng ý</Button>
         <span className="flex-1" />
         <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirming(true)}>Xóa dữ liệu theo yêu cầu của ứng viên</Button>
       </div>
+      <p className="text-xs text-slate-500">Các ô trên được lưu bằng nút “Lưu thay đổi” ở cuối ngăn. “Đánh dấu đã đồng ý” và “Xóa dữ liệu…” có hiệu lực ngay.</p>
       {confirming && <AnonymizeConfirm busy={busy} onConfirm={erase} onCancel={() => setConfirming(false)} />}
     </div>
   );

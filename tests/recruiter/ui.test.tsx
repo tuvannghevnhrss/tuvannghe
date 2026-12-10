@@ -138,12 +138,13 @@ describe("giao diện nhà tuyển dụng", () => {
     expect(offerDate.value).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
 
     type("Ghi chú chung", "gọi lại thứ 5", drawer);
-    click("Lưu thông tin", drawer);
+    click("Lưu thay đổi", drawer);
     await waitFor(async () => expect((await store.get("candidates", id))?.note).toBe("gọi lại thứ 5"));
     const stored = await store.get("candidates", id);
     expect(stored).toMatchObject({ status: "Gửi offer", offerSalary: "15 triệu", offerDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
     expect(offerDate.value).toBe(stored!.offerDate.split("-").reverse().join("/"));
 
+    fireEvent.click(drawer.getByRole("tab", { name: /^Lịch sử/ }));
     type("Ghi chú nhanh", "đã gọi", drawer);
     click("Thêm", drawer);
     await drawer.findByText("đã gọi");
@@ -889,7 +890,7 @@ describe("giao diện nhà tuyển dụng", () => {
       // trình duyệt thật rời ô (blur) trước khi bấm nút Lưu
       fireEvent.blur(drawer.getByLabelText("Ngày PV"));
       fireEvent.blur(drawer.getByLabelText("Giờ PV"));
-      click("Lưu thông tin", drawer);
+      click("Lưu thay đổi", drawer);
       await waitFor(async () => expect(await store.get("candidates", id)).toMatchObject({ interviewDate: "2026-12-08", interviewTime: "09:30" }));
       await waitFor(() => expect((drawer.getByLabelText("Ngày PV") as HTMLInputElement).value).toBe("08/12/2026"));
       store.close();

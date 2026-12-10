@@ -298,6 +298,7 @@ describe("giao diện", () => {
     mount(<CandidatesPage />);
     fireEvent.click(await screen.findByText("Trần An", { selector: "td button" }));
     const drawer = () => within(screen.getByRole("dialog"));
+    fireEvent.click(drawer().getByRole("tab", { name: /^Phỏng vấn/ }));
     fireEvent.click(drawer().getByRole("button", { name: "+ Thêm vòng" }));
     fireEvent.change(drawer().getByLabelText("Ngày phỏng vấn"), { target: { value: "2099-03-02" } });
     fireEvent.change(drawer().getByLabelText("Giờ phỏng vấn"), { target: { value: "09:00" } });
