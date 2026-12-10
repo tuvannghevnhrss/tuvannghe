@@ -33,6 +33,7 @@
     "class-variance-authority": "^0.7.1",
     "classnames": "^2.5.1",
     "clsx": "^2.1.1",
+    "docx": "^9.16.2",
     "exceljs": "^4.4.0",
     "idb": "^8.0.4",
     "langchain": "^0.3.30",

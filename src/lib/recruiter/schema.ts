@@ -150,6 +150,10 @@ export const settingsSchema = z.object({
   saveCvText: z.boolean().default(true),
   probationDays: z.number().int().min(0).max(365).default(DEFAULT_PROBATION_DAYS),
   retentionMonths: z.number().int().min(1).max(120).default(DEFAULT_RETENTION_MONTHS),
+  offerLetterTemplate: z.string().max(20_000).default(""),
+  signerName: text,
+  signerTitle: text,
+  logoDataUrl: z.string().max(300_000).default(""),
   importMappings: z.record(z.string(), z.record(z.string(), z.string())).default({}),
   extra: z.array(z.object({ type: z.string(), value: z.string() })).optional(),
 });

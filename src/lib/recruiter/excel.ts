@@ -71,6 +71,9 @@ const SETTING_KEYS = [
   ["SDTLienHe", "contactPhone"],
   ["EmailLienHe", "contactEmail"],
   ["DiaChi", "defaultPlace"],
+  ["MauThuOffer", "offerLetterTemplate"],
+  ["NguoiKy", "signerName"],
+  ["ChucVuNguoiKy", "signerTitle"],
 ] as const;
 const LIST_KEYS = [
   ["Nguon", "sources"],
@@ -315,6 +318,10 @@ function readSettings(wb: Workbook): Settings {
     importMappings: {},
     probationDays: 60,
     retentionMonths: 12,
+    offerLetterTemplate: "",
+    signerName: "",
+    signerTitle: "",
+    logoDataUrl: "",
   };
   const extra: { type: string; value: string }[] = [];
   for (const { cells } of readRows(wb.getWorksheet("CaiDat"))) {

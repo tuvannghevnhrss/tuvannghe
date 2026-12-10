@@ -44,6 +44,6 @@ export function mergeDatasets(base: Dataset, local: Dataset, options: MergeOptio
     sourceCosts: mergeById(base.sourceCosts, local.sourceCosts),
     activities: mergeActivities(base.activities, local.activities),
     // "Tôi là" luôn là của máy này
-    settings: { ...settings, currentUserName: local.settings.currentUserName },
+    settings: { ...settings, currentUserName: local.settings.currentUserName, logoDataUrl: local.settings.logoDataUrl },
   };
 }

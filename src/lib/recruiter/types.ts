@@ -180,6 +180,12 @@ export type Settings = {
   probationDays: number;
   /** Thời hạn lưu hồ sơ (tháng) tính từ lần hoạt động cuối của người. */
   retentionMonths: number;
+  /** Mẫu thư mời nhận việc (trống = dùng mẫu mặc định). */
+  offerLetterTemplate: string;
+  signerName: string;
+  signerTitle: string;
+  /** Logo công ty (data URL png/jpeg, tối đa 200 KB). Chỉ lưu trên máy này, không có trong file Excel. */
+  logoDataUrl: string;
   /** Bộ ghép cột khi nhập từ Excel/CSV, theo tên nguồn: trường → tên cột. */
   importMappings: Record<string, Record<string, string>>;
   /** Dòng cấu hình lạ trong sheet CaiDat. */

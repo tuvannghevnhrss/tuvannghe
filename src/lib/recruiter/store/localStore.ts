@@ -606,7 +606,7 @@ export async function createLocalStore({ userId, now = () => new Date() }: Local
         // Máy mới chỉ có dữ liệu mẫu thì "gộp" cũng là thay thế, để không lẫn dữ liệu mẫu vào
         const next =
           mode === "replace" || meta.pristine
-            ? { ...incoming, settings: { ...incoming.settings, currentUserName: current.settings.currentUserName } }
+            ? { ...incoming, settings: { ...incoming.settings, currentUserName: current.settings.currentUserName, logoDataUrl: current.settings.logoDataUrl } }
             : mergeDatasets(incoming, current, { preferLocalSettings: meta.settingsDirty });
         await Promise.all(ALL_STORES.filter((s) => s !== "kv").map((s) => tx.objectStore(s).clear()));
         const filled = fillInterviews(fillPersonKeys(fillOpenedAt(next, today())));

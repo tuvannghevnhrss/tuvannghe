@@ -12,6 +12,7 @@ import { useRecruiterData, useRecruiterStore } from "@/lib/recruiter/store/useRe
 import type { Activity, Candidate, Dataset, Status } from "@/lib/recruiter/types";
 import { GradeBadge, StatusBadge } from "./badges";
 import ConsentBlock from "./ConsentBlock";
+import OfferLetterDialog from "./OfferLetterDialog";
 import ContactBlock from "./ContactBlock";
 import InterviewBlock from "./InterviewBlock";
 import { DateInput, TimeInput } from "./DateInput";
@@ -51,6 +52,7 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
   const [statusNote, setStatusNote] = useState("");
   const [quickNote, setQuickNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [offerOpen, setOfferOpen] = useState(false);
 
   const value = (key: TextField) => (edits[key] ?? candidate[key]) as string;
   const set = (key: TextField, v: string) => setEdits((e) => ({ ...e, [key]: v }));
@@ -186,6 +188,7 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
         </Field>
         <Button variant="primary" onClick={saveStatus} disabled={busy}>Cập nhật trạng thái</Button>
         <Button onClick={compose} disabled={busy}>Soạn tin</Button>
+        {["Gửi offer", "Nhận offer"].includes(candidate.status) && <Button onClick={() => setOfferOpen(true)} disabled={busy}>Xuất thư offer</Button>}
         {link && (
           <a href={link} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium">
             Mở CV
@@ -286,6 +289,7 @@ function Detail({ candidate, data, onClose }: { candidate: Candidate; data: Data
           <Timeline activities={history} />
         </div>
       </div>
+      {offerOpen && <OfferLetterDialog candidate={candidate} data={data} onClose={() => setOfferOpen(false)} />}
     </Modal>
   );
 }

@@ -40,6 +40,10 @@ export function defaultDataset(today: string): Dataset {
       saveCvText: true,
       probationDays: DEFAULT_PROBATION_DAYS,
       retentionMonths: DEFAULT_RETENTION_MONTHS,
+      offerLetterTemplate: "",
+      signerName: "",
+      signerTitle: "",
+      logoDataUrl: "",
       importMappings: {},
     },
   };
