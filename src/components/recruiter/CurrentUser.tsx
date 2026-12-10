@@ -1,6 +1,7 @@
 "use client";
 
 /** "Tôi là": ô chọn trên thanh trên và hộp hỏi tên khi chưa biết bạn là ai. */
+import { UserIcon } from "@heroicons/react/24/outline";
 import { useState } from "react";
 import { withStaffMember } from "@/lib/recruiter/onboarding";
 import { useRecruiterStore } from "@/lib/recruiter/store/useRecruiter";
@@ -35,12 +36,14 @@ export function WhoAmI({ settings }: { settings: Settings }) {
   }
 
   return (
-    <label className="flex items-center gap-2 text-xs text-slate-600">
-      Tôi là
+    <label className="flex items-center gap-2 whitespace-nowrap text-xs text-slate-600">
+      {/* điện thoại: chỉ hiện biểu tượng người + tên; nhãn "Tôi là" vẫn có cho trình đọc màn hình */}
+      <UserIcon aria-hidden className="h-4 w-4 shrink-0 sm:hidden" />
+      <span className="sr-only sm:not-sr-only">Tôi là</span>
       <input
         list="whoami-staff"
         autoComplete="off"
-        className={`${inputClass} w-44 py-1`}
+        className={`${inputClass} w-32 py-1 sm:w-44`}
         value={draft ?? settings.currentUserName}
         onChange={(e) => {
           setDraft(e.target.value);

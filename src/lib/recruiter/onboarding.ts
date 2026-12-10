@@ -1,4 +1,5 @@
 /** Quyết định hiển thị màn hình chào, cảnh báo Safari và đếm hồ sơ chưa sao lưu (hàm thuần, dễ kiểm thử). */
+import { SAMPLE_PREFIX } from "./sampleData";
 import type { StoreMeta } from "./store/RecruiterStore";
 import type { Dataset, Settings } from "./types";
 
@@ -37,13 +38,17 @@ export const SAFARI_BANNER_KEY = "tvn-recruiter-safari-banner";
 export const safariBannerHidden = (raw: string | null, now: number) => Number(raw) > now;
 export const safariBannerHideUntil = (now: number) => String(now + SAFARI_BANNER_HIDE_DAYS * 86_400_000);
 
-/** Số hồ sơ mới hoặc đã sửa (kể cả chỉ thêm ghi chú, tin nhắn) kể từ lần sao lưu gần nhất. */
+/**
+ * Số hồ sơ mới hoặc đã sửa (kể cả chỉ thêm ghi chú, tin nhắn) kể từ lần sao lưu gần nhất.
+ * Hồ sơ dữ liệu mẫu (mã "demo-", chỉ nạp được trên localhost) không tính: nạp hay gỡ dữ liệu mẫu không phải thay đổi cần sao lưu.
+ */
 export function countUnbackedUp(data: Dataset, meta: StoreMeta): number {
   const since = meta.lastBackupAt;
   const touched = new Set<string>();
-  for (const c of data.candidates) if (!c.hidden && (!since || c.updatedAt > since)) touched.add(c.id);
+  const real = data.candidates.filter((c) => !c.hidden && !c.id.startsWith(SAMPLE_PREFIX));
+  for (const c of real) if (!since || c.updatedAt > since) touched.add(c.id);
   if (since) {
-    const live = new Set(data.candidates.filter((c) => !c.hidden).map((c) => c.id));
+    const live = new Set(real.map((c) => c.id));
     for (const a of data.activities) if (a.at > since && live.has(a.candidateId)) touched.add(a.candidateId);
   }
   return touched.size;
