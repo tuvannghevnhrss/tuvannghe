@@ -6,7 +6,7 @@ import type { Cell, Workbook, Worksheet } from "exceljs";
 import { compareActivities } from "./candidates";
 import { ACTIVITY_LABELS, ACTIVITY_TYPES, ALL_STATUSES, CHANNELS, JOB_STATUSES } from "./constants";
 import { datasetSchema } from "./schema";
-import type { ActivityType, Dataset, ExtraColumns, Settings } from "./types";
+import type { ActivityType, CvTextRecord, Dataset, ExtraColumns, Settings } from "./types";
 
 /**
  * text | date (yyyy-mm-dd) | time (HH:mm) | stamp (yyyy-mm-dd HH:mm:ss) | phone
@@ -34,6 +34,7 @@ export const SHEET_COLUMNS = {
     ["KetQuaPV", "interviewResult"], ["NgayGuiOffer", "offerDate", "date"], ["MucLuongOffer", "offerSalary"],
     ["HanPhanHoi", "offerDeadline", "date"], ["NgayNhanViec", "startDate", "date"], ["LyDo", "reason"],
     ["GhiChu", "note"], ["NgayTao", "createdAt", "stamp"], ["CapNhat", "updatedAt", "stamp"], ["An", "hidden", "flag"],
+    ["MaNguoi", "personKey"],
   ],
   LichSu: [
     ["MaLS", "id"], ["MaUV", "candidateId"], ["ThoiGian", "at", "stamp"], ["HanhDong", "type"],
@@ -116,17 +117,26 @@ function settingRows(settings: Settings): CellOut[][] {
   return [
     ...SETTING_KEYS.map(([key, field]) => [key, settings[field]]),
     ...LIST_KEYS.flatMap(([key, field]) => settings[field].map((v) => [key, v])),
+    ["LuuNoiDungCV", settings.saveCvText ? "1" : "0"],
     ...(settings.extra ?? []).map((r) => [r.type, r.value]),
   ];
 }
 
-export async function datasetToXlsx(data: Dataset): Promise<ArrayBuffer> {
+export type ExportOptions = {
+  /** Kèm nội dung chữ của CV (sheet NoiDungCV). Mặc định không kèm vì đây là dữ liệu cá nhân chưa duyệt. */
+  cvTexts?: CvTextRecord[];
+};
+
+export async function datasetToXlsx(data: Dataset, options: ExportOptions = {}): Promise<ArrayBuffer> {
   const wb = await newWorkbook();
   addRecords(wb, "JD", data.jobs);
   addRecords(wb, "UngVien", data.candidates);
   addRecords(wb, "LichSu", data.activities);
   addRecords(wb, "MauTin", data.templates);
   addSheet(wb, "CaiDat", ["Loai", "GiaTri"], settingRows(data.settings));
+  if (options.cvTexts?.length) {
+    addSheet(wb, "NoiDungCV", ["MaNguoi", "TenFileCV", "NgayLuu", "NoiDung"], options.cvTexts.map((c) => [c.personKey, c.fileName, c.savedAt, toCell(c.text)]));
+  }
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
@@ -253,12 +263,17 @@ function readSettings(wb: Workbook): Settings {
     sources: [],
     staff: [],
     currentUserName: "",
+    saveCvText: true,
   };
   const extra: { type: string; value: string }[] = [];
   for (const { cells } of readRows(wb.getWorksheet("CaiDat"))) {
     const type = String(cells.get("Loai") ?? "").trim();
     if (!type) continue;
     const value = toText(cells.get("GiaTri") ?? "", "text");
+    if (type === "LuuNoiDungCV") {
+      settings.saveCvText = value !== "0";
+      continue;
+    }
     const single = SETTING_KEYS.find(([key]) => key === type);
     const list = LIST_KEYS.find(([key]) => key === type);
     if (single) settings[single[1]] = value;
@@ -270,7 +285,7 @@ function readSettings(wb: Workbook): Settings {
   return settings;
 }
 
-export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Dataset; warnings: string[] }> {
+export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Dataset; warnings: string[]; cvTexts: CvTextRecord[] }> {
   const wb = await newWorkbook();
   try {
     await wb.xlsx.load(buffer);
@@ -305,5 +320,14 @@ export async function xlsxToDataset(buffer: ArrayBuffer): Promise<{ data: Datase
   // zod bỏ trường tạm __row
   const data = datasetSchema.parse({ jobs, candidates, activities, templates, settings: readSettings(wb) });
   data.activities.sort(compareActivities);
-  return { data, warnings };
+  // nội dung CV chỉ có khi file được sao lưu kèm; bỏ dòng không có mã người hoặc không có chữ
+  const cvTexts = readRows(wb.getWorksheet("NoiDungCV"))
+    .map(({ cells }) => ({
+      personKey: toText(cells.get("MaNguoi") ?? "", "text").trim(),
+      fileName: toText(cells.get("TenFileCV") ?? "", "text"),
+      savedAt: toText(cells.get("NgayLuu") ?? "", "stamp"),
+      text: toText(cells.get("NoiDung") ?? "", "text"),
+    }))
+    .filter((c) => c.personKey && c.text.trim());
+  return { data, warnings, cvTexts };
 }

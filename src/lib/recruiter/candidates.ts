@@ -3,7 +3,7 @@ import { isTerminal } from "./constants";
 import type { Activity, ActivityType, Candidate, Status } from "./types";
 
 /** Thứ tự các dòng nhật ký được ghi trong cùng một giây. */
-const SAME_SECOND_ORDER: Record<ActivityType, number> = { created: 0, update: 1, note: 2, message: 3, status: 4 };
+const SAME_SECOND_ORDER: Record<ActivityType, number> = { created: 0, update: 1, note: 2, message: 3, contact: 3, status: 4 };
 
 export const compareActivities = (a: Activity, b: Activity) =>
   a.at.localeCompare(b.at) || SAME_SECOND_ORDER[a.type] - SAME_SECOND_ORDER[b.type];

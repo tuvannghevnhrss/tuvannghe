@@ -60,7 +60,7 @@ export const FUNNEL_LABELS = [
 export const JOB_STATUSES = ["Đang tuyển", "Tạm dừng", "Đã đóng"] as const;
 export const CHANNELS = ["Email", "Zalo"] as const;
 export const AI_GRADES = ["A", "B", "C"] as const;
-export const ACTIVITY_TYPES = ["created", "status", "message", "update", "note"] as const;
+export const ACTIVITY_TYPES = ["created", "status", "message", "update", "note", "contact"] as const;
 
 /** Nhãn hiển thị — cũng là giá trị cột HanhDong trong file Excel. */
 export const ACTIVITY_LABELS: Record<(typeof ACTIVITY_TYPES)[number], string> = {
@@ -69,6 +69,7 @@ export const ACTIVITY_LABELS: Record<(typeof ACTIVITY_TYPES)[number], string> = 
   message: "Gửi tin",
   update: "Cập nhật",
   note: "Ghi chú",
+  contact: "Liên hệ",
 };
 
 export const DEFAULT_SOURCES = [
@@ -79,6 +80,7 @@ export const DEFAULT_SOURCES = [
   "Facebook",
   "Website công ty",
   "Giới thiệu nội bộ",
+  "Kho ứng viên",
   "Khác",
 ] as const;
 

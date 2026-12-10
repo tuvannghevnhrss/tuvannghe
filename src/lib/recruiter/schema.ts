@@ -28,6 +28,7 @@ export const jobSchema = z.object({
 
 export const candidateSchema = z.object({
   ...entity,
+  personKey: text,
   fullName: text,
   phone: text,
   email: text,
@@ -93,6 +94,7 @@ export const settingsSchema = z.object({
   sources: z.array(z.string()).default([]),
   staff: z.array(z.string()).default([]),
   currentUserName: text,
+  saveCvText: z.boolean().default(true),
   extra: z.array(z.object({ type: z.string(), value: z.string() })).optional(),
 });
 

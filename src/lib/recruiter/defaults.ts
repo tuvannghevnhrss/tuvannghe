@@ -33,6 +33,7 @@ export function defaultDataset(today: string): Dataset {
       sources: [...DEFAULT_SOURCES],
       staff: [],
       currentUserName: "",
+      saveCvText: true,
     },
   };
 }

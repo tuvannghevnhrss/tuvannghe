@@ -3,7 +3,7 @@
  * giai đoạn 2: cloudStore (Supabase) cài đặt cùng interface này.
  */
 import type { QueueItem } from "../queue";
-import type { Activity, Candidate, Dataset, Job, MessageTemplate, Settings } from "../types";
+import type { Activity, Candidate, CvTextRecord, Dataset, Job, MessageTemplate, Settings } from "../types";
 
 export type Collections = {
   jobs: Job;
@@ -18,6 +18,8 @@ export type Draft<K extends CollectionName> = Partial<Collections[K]>;
 export type UpsertOptions = {
   /** Ghi chú / lý do khi đổi trạng thái; nội dung nhật ký khi tạo hồ sơ. */
   note?: string;
+  /** Nội dung dòng nhật ký "Tạo hồ sơ" thay cho nội dung mặc định (vd "Tạo từ kho ứng viên"). */
+  createdContent?: string;
 };
 
 export type ImportMode = "merge" | "replace";
@@ -42,8 +44,21 @@ export interface QueueStorage {
   clear(): Promise<void>;
 }
 
+/**
+ * Nội dung chữ của CV đã lưu để chấm lại cho vị trí khác. Cục bộ, tách khỏi dữ liệu tuyển dụng:
+ * không thông báo thay đổi, không có trong exportAll/importAll; chỉ vào file sao lưu khi người dùng chọn.
+ */
+export interface CvTextStorage {
+  list(): Promise<CvTextRecord[]>;
+  get(personKey: string): Promise<CvTextRecord | undefined>;
+  put(record: CvTextRecord): Promise<void>;
+  remove(personKeys: string[]): Promise<void>;
+  clear(): Promise<void>;
+}
+
 export interface RecruiterStore {
   readonly queue: QueueStorage;
+  readonly cvTexts: CvTextStorage;
 
   list<K extends CollectionName>(name: K, options?: { includeHidden?: boolean }): Promise<Collections[K][]>;
   get<K extends CollectionName>(name: K, id: string): Promise<Collections[K] | undefined>;

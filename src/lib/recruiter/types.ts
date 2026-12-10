@@ -35,6 +35,8 @@ export type Job = Entity & {
 };
 
 export type Candidate = Entity & {
+  /** Khóa nhận ra cùng một người ở nhiều hồ sơ ứng tuyển (xem people.ts). */
+  personKey: string;
   fullName: string;
   phone: string;
   email: string;
@@ -101,8 +103,19 @@ export type Settings = {
   staff: string[];
   /** "Tôi là" — riêng của từng máy, không ghi vào file Excel. */
   currentUserName: string;
+  /** Lưu nội dung chữ của CV trong trình duyệt để chấm lại cho vị trí khác. */
+  saveCvText: boolean;
   /** Dòng cấu hình lạ trong sheet CaiDat. */
   extra?: { type: string; value: string }[];
+};
+
+/** Nội dung chữ của CV (không phải file gốc), lưu cục bộ theo từng người. Không nằm trong Dataset. */
+export type CvTextRecord = {
+  personKey: string;
+  text: string;
+  fileName: string;
+  /** Thời điểm lưu, dạng "YYYY-MM-DD HH:mm:ss". */
+  savedAt: string;
 };
 
 export type Dataset = {

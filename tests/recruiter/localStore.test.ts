@@ -24,7 +24,7 @@ describe("localStore", () => {
     const [a, b] = await Promise.all([open(userId), open(userId)]);
     expect(await a.list("jobs")).toHaveLength(1);
     expect(await b.list("templates")).toHaveLength(9);
-    expect((await a.getSettings()).sources).toHaveLength(8);
+    expect((await a.getSettings()).sources).toHaveLength(9);
     expect((await a.getMeta()).pristine).toBe(true);
   });
 
