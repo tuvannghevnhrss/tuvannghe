@@ -12,6 +12,7 @@ import { ALL_STATUSES } from "@/lib/recruiter/constants";
 import { formatDate, toIsoDate } from "@/lib/recruiter/dates";
 import {
   applicationDraft,
+  POOL_PAGE_SIZE,
   buildPeople,
   DEFAULT_PEOPLE_FILTER,
   filterPeople,
@@ -104,6 +105,7 @@ export default function PoolPage() {
   const [mode, setMode] = useState(POOL_VALUE);
   const [cvKeys, setCvKeys] = useState<Set<string>>(new Set());
   const [applying, setApplying] = useState<Person | null>(null);
+  const [limit, setLimit] = useState(POOL_PAGE_SIZE);
 
   useEffect(() => {
     let alive = true;
@@ -114,12 +116,22 @@ export default function PoolPage() {
   }, [store, data]);
 
   const people = useMemo(() => (data ? buildPeople(data.candidates, data.activities, cvKeys) : []), [data, cvKeys]);
+  const list = useMemo(
+    () => filterPeople(people, { ...filter, statuses: mode === POOL_VALUE ? DEFAULT_PEOPLE_FILTER.statuses : mode ? [mode as Status] : [] }),
+    [people, filter, mode],
+  );
+  const sources = useMemo(
+    () => (data ? [...new Set([...data.settings.sources, ...data.candidates.map((c) => c.source)].filter(Boolean))] : []),
+    [data],
+  );
   if (!data) return <p className="text-sm text-slate-500">Đang tải…</p>;
 
-  const effective: PeopleFilter = { ...filter, statuses: mode === POOL_VALUE ? DEFAULT_PEOPLE_FILTER.statuses : mode ? [mode as Status] : [] };
-  const list = filterPeople(people, effective);
-  const sources = [...new Set([...data.settings.sources, ...data.candidates.map((c) => c.source)].filter(Boolean))];
-  const set = <K extends keyof PeopleFilter>(key: K, value: PeopleFilter[K]) => setFilter((f) => ({ ...f, [key]: value }));
+  // đổi bộ lọc thì quay về đợt đầu
+  const set = <K extends keyof PeopleFilter>(key: K, value: PeopleFilter[K]) => {
+    setFilter((f) => ({ ...f, [key]: value }));
+    setLimit(POOL_PAGE_SIZE);
+  };
+  const shown = list.slice(0, limit);
 
   return (
     <Card title="Kho ứng viên">
@@ -131,7 +143,7 @@ export default function PoolPage() {
           <input type="search" className={inputClass} value={filter.query} onChange={(e) => set("query", e.target.value)} placeholder="Nhập để tìm..." />
         </Field>
         <Field label="Trạng thái lần gần nhất">
-          <select className={inputClass} value={mode} onChange={(e) => setMode(e.target.value)}>
+          <select className={inputClass} value={mode} onChange={(e) => { setMode(e.target.value); setLimit(POOL_PAGE_SIZE); }}>
             <option value={POOL_VALUE}>Có thể mời lại</option>
             <option value="">Tất cả</option>
             {ALL_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -147,7 +159,9 @@ export default function PoolPage() {
         <Field label="đến"><DateInput value={filter.to} onChange={(v) => set("to", v)} /></Field>
       </div>
 
-      <p className="my-3 text-sm text-slate-600">{list.length} người</p>
+      <p className="my-3 text-sm text-slate-600">
+        {list.length} người{list.length > shown.length && <> · đang hiện {shown.length}</>}
+      </p>
       {list.length ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -158,7 +172,7 @@ export default function PoolPage() {
               </tr>
             </thead>
             <tbody>
-              {list.map((p) => (
+              {shown.map((p) => (
                 <tr key={p.key} className="border-b border-slate-100 align-top">
                   <td className="p-2">
                     <button type="button" className="text-left font-medium text-blue-700 underline" onClick={() => openCandidate(p.applications[0].id)}>{p.name}</button>
@@ -179,7 +193,13 @@ export default function PoolPage() {
             </tbody>
           </table>
         </div>
-      ) : (
+      ) : null}
+      {list.length > shown.length && (
+        <Button className="mt-3" onClick={() => setLimit((n) => n + POOL_PAGE_SIZE)}>
+          Xem thêm ({list.length - shown.length})
+        </Button>
+      )}
+      {!list.length && (
         <p className="text-sm text-slate-500">Chưa có người phù hợp bộ lọc. Chọn trạng thái “Tất cả” để xem mọi ứng viên.</p>
       )}
       {applying && (

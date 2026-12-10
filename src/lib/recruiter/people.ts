@@ -6,6 +6,9 @@ import { liveActivities } from "./candidates";
 import { normalizePhone } from "./pii";
 import type { Activity, Candidate, Dataset, Job, Status } from "./types";
 
+/** Số người hiện mỗi lần trên trang Kho ứng viên; "Xem thêm" hiện tiếp từng đợt chừng này. */
+export const POOL_PAGE_SIZE = 100;
+
 /** Nguồn gán cho hồ sơ tạo từ kho ứng viên. */
 export const POOL_SOURCE = "Kho ứng viên";
 
