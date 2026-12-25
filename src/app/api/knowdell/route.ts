@@ -6,7 +6,7 @@ import { userHasCareerBundle } from "@/lib/career/access";
 type Body = {
   values?: string[];                                  // TOP-10
   skills?: { key: string; love: number; pro: number }[]; // TOP-15
-  interests?: string[];                               // TOP-20
+  interests?: string[];                               // TOP-10
 };
 
 /* ═══════════ GET – trả về 1 bộ thẻ ═══════════ */

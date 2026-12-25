@@ -36,7 +36,7 @@ export function nextJourneyStep(flags: JourneyFlags) {
   if (!flags.hasKnowdell)
     return {
       title: "Chọn điều quan trọng với bạn",
-      description: "Chọn 10 giá trị, 10 kỹ năng và 20 nghề bạn quan tâm. Kết quả được dùng trong bảng so sánh nghề.",
+      description: "Chọn 10 giá trị, 10 kỹ năng và 10 nghề bạn quan tâm. Kết quả được dùng trong bảng so sánh nghề.",
       ctaLabel: "Bắt đầu chọn",
       ctaHref: "/knowdell",
     };

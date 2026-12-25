@@ -11,7 +11,7 @@ type Props = {
 };
 
 const STEPS = [
-  "Chọn 10 giá trị, 10 kỹ năng và 20 nghề bạn quan tâm",
+  "Chọn 10 giá trị, 10 kỹ năng và 10 nghề bạn quan tâm",
   "Chấm 3 nghề bạn đang cân nhắc theo những điều vừa chọn",
   "Nhận kế hoạch 30 ngày để thử một nghề",
 ];

@@ -68,7 +68,8 @@ export default function CardPicker({ deck, step, limit, title, hint, noun, nextL
       }
       if (!live) return;
       const known = new Set(list.map((card) => card.id));
-      setPicked(chosen.filter((id) => known.has(id)).slice(0, limit));
+      // Lựa chọn cũ có thể nhiều hơn mức hiện tại: giữ đủ để người dùng tự bỏ bớt
+      setPicked(chosen.filter((id) => known.has(id)));
       setCards(list);
     })();
     return () => {
@@ -79,7 +80,7 @@ export default function CardPicker({ deck, step, limit, title, hint, noun, nextL
   const toggle = (id: string) => {
     setError("");
     if (picked.includes(id)) return setPicked(picked.filter((item) => item !== id));
-    if (picked.length === limit) return setError(`Đã đủ ${limit} ${noun}. Bỏ một ${noun} để chọn cái khác.`);
+    if (extra >= 0) return setError(extra > 0 ? "" : `Đã đủ ${limit} ${noun}. Bỏ một ${noun} để chọn cái khác.`);
     setPicked([...picked, id]);
   };
 
@@ -93,6 +94,7 @@ export default function CardPicker({ deck, step, limit, title, hint, noun, nextL
     }
   };
 
+  const extra = picked.length - limit;
   const query = search.trim().toLocaleLowerCase("vi");
   const rest = (cards ?? []).filter((card) => !picked.includes(card.id) && card.label.toLocaleLowerCase("vi").includes(query));
 
@@ -143,7 +145,7 @@ export default function CardPicker({ deck, step, limit, title, hint, noun, nextL
 
       <div className="sticky bottom-0 -mx-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line bg-white px-5 py-4">
         <p role="status" className={`font-semibold ${error ? "text-red-700" : ""}`}>
-          {error || `Đã chọn ${picked.length}/${limit}`}
+          {error || (extra > 0 ? `Đã chọn ${picked.length}/${limit}. Bỏ bớt ${extra} ${noun} để tiếp tục.` : `Đã chọn ${picked.length}/${limit}`)}
         </p>
         <button type="button" onClick={next} disabled={busy || picked.length !== limit} className={`${btn.green} w-full disabled:opacity-50 sm:w-auto`}>
           {busy ? "Đang lưu..." : nextLabel}

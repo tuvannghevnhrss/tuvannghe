@@ -158,7 +158,7 @@ export default function ResultTab({ holland, values, skills, jobs, compare, hasB
       {hasBundle && !hasChoices && (
         <NextCard
           title="Điều gì quan trọng với bạn khi chọn việc?"
-          text="Chọn 10 giá trị, 10 kỹ năng và 20 nghề bạn quan tâm. Các bước sau đều dùng những lựa chọn này."
+          text="Chọn 10 giá trị, 10 kỹ năng và 10 nghề bạn quan tâm. Các bước sau đều dùng những lựa chọn này."
           href="/knowdell/quiz"
           label="Bắt đầu chọn"
         />

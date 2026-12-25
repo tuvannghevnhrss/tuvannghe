@@ -29,8 +29,8 @@ export default function InterestsClient() {
     <CardPicker
       deck="interests"
       step={3}
-      limit={20}
-      title="Chọn 20 nghề bạn quan tâm"
+      limit={10}
+      title="Chọn 10 nghề bạn quan tâm"
       hint="Chưa cần chắc chắn. Sau bước này, bạn chọn ra 3 nghề để so sánh kỹ hơn."
       noun="nghề"
       nextLabel="Lưu lựa chọn"
