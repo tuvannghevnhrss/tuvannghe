@@ -97,7 +97,7 @@ describe("so sánh nghề và kế hoạch 30 ngày", () => {
 });
 
 describe("bước nên làm tiếp", () => {
-  const none = { hasHolland: false, hasBundle: false, hasKnowdell: false, hasCompare: false, hasPlan: false };
+  const none = { hasHolland: false, hasBundle: false, hasKnowdell: false, hasCompare: false, hasPlan: false, hasDecision: false };
   it("Holland trước, rồi mới giới thiệu trọn bộ", () => {
     expect(nextJourneyStep(none).ctaHref).toBe("/holland/quiz");
     expect(nextJourneyStep({ ...none, hasHolland: true }).ctaHref).toBe("/pricing");

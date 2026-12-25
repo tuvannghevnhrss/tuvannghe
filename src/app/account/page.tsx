@@ -16,6 +16,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getInterviewAccess } from "@/app/api/interview/_lib/access";
 import ProductCard from "@/components/account/ProductCard";
 import { parseCompare } from "@/lib/career/compare";
+import { parseDecision } from "@/lib/career/extras";
 import { journeySteps, nextJourneyStep } from "@/lib/career/journey";
 import { MODULE_NAMES } from "@/lib/constants";
 import { hasCareerBundle } from "@/lib/entitlements";
@@ -96,7 +97,7 @@ export default async function AccountPage() {
       .join("");
   }
 
-  const kb = (career?.knowdell as { values?: unknown[]; skills?: unknown[]; interests?: unknown[]; compare?: unknown } | null) ?? {};
+  const kb = (career?.knowdell as { values?: unknown[]; skills?: unknown[]; interests?: unknown[]; compare?: unknown; decision?: unknown } | null) ?? {};
   const hasKnowdell = Boolean(kb.values?.length || kb.skills?.length || kb.interests?.length);
   const flags = {
     hasHolland: Boolean(hollandCode),
@@ -104,6 +105,7 @@ export default async function AccountPage() {
     hasKnowdell,
     hasCompare: parseCompare(kb.compare).jobs.some(Boolean),
     hasPlan: actions.length > 0,
+    hasDecision: Boolean(parseDecision(kb.decision)),
   };
   const steps = journeySteps(flags);
   const nextStep = nextJourneyStep(flags);

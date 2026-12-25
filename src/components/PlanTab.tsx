@@ -1,160 +1,225 @@
-"use client"
+"use client";
 
-import { useState, useTransition } from "react"
-import Link from "next/link"
-import GanttMini, { Action } from "@/components/GanttMini"
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { post, SAVE_FAILED } from "@/components/profile/post";
+import { btn } from "@/components/site/ui";
+import { planKind, type PlanKind } from "@/lib/career/compare";
+import { MAX_NOTE } from "@/lib/career/extras";
 
-type SortKey = "what" | "who" | "deadline" | "status"
+export type Action = { id: string; what: string; who?: string | null; deadline: string; done: boolean };
 
-export default function PlanTab({ actions }: { actions: Action[] }) {
-  /* ----------------------------- local state ----------------------------- */
-  const [acts, setActs]  = useState<Action[]>(actions)
-  const [sort, setSort]  = useState<SortKey>("deadline")
-  const [dir, setDir]    = useState<1 | -1>(1)
-  const [pending, start] = useTransition()
-  const [error, setError] = useState("")
+const GUIDE: Record<Exclude<PlanKind, "decide">, { title: string; questions: string[] }> = {
+  read: {
+    title: "Khi đọc, hãy tìm câu trả lời cho",
+    questions: ["Việc nào lặp lại ở nhiều tin nhất?", "Yêu cầu nào bạn đã có, yêu cầu nào còn thiếu?", "Điều gì trong tin làm bạn muốn hoặc không muốn làm nghề này?"],
+  },
+  talk: {
+    title: "Câu hỏi mẫu để hỏi người trong nghề",
+    questions: [
+      "Một ngày làm việc bình thường của anh/chị gồm những gì?",
+      "Điều gì khó nhất mà người ngoài ít biết?",
+      "Người mới vào nghề thường có thu nhập và giờ làm thế nào?",
+      "Nếu bắt đầu lại, anh/chị sẽ chuẩn bị gì trước?",
+    ],
+  },
+  try: {
+    title: "Sau khi làm thử, tự hỏi",
+    questions: ["Lúc nào bạn thấy hứng thú nhất?", "Lúc nào bạn thấy nản?", "Bạn có muốn làm lại việc này vào tuần sau không?"],
+  },
+};
 
-  /* ------------------------ helper: format date ------------------------- */
-  const fmt = (d: string | Date) =>
-    new Date(d).toLocaleDateString("vi-VN", {
-      day: "2-digit", month: "2-digit", year: "numeric",
-    })
+const day = (value: string) => value.slice(0, 10).split("-").reverse().join("/");
 
-  /* ------------------------------ sorting ------------------------------- */
-  const sorted = [...acts].sort((a, b) => {
-    const m = dir
-    switch (sort) {
-      case "what":   return m * a.what.localeCompare(b.what)
-      case "who":    return m * (a.who ?? "").localeCompare(b.who ?? "")
-      case "status": return m * (Number(a.done) - Number(b.done))
-      default:       return m * (new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
-    }
-  })
-  const toggleSort = (k: SortKey) => {
-    if (k === sort) setDir((dir * -1) as 1 | -1)
-    else { setSort(k); setDir(1) }
-  }
+type Props = { actions: Action[]; past: Action[]; notes: Record<string, string>; job: string | null };
 
-  /* ------------------------- optimistic toggle -------------------------- */
-  const toggleDone = (id: string, cur: boolean) => {
-    setActs((prev) => prev.map((a) => (a.id === id ? { ...a, done: !cur } : a)))
-    fetch("/api/career/action/done", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, done: !cur }),
-    })
-      .then((r) => { if (!r.ok) throw 0 })
-      .catch(() => {
-        setActs((prev) => prev.map((a) => (a.id === id ? { ...a, done: cur } : a)))
-      })
-  }
+export default function PlanTab({ actions, past, notes, job }: Props) {
+  const router = useRouter();
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState("");
 
-  /* ----------------------------- quick add ------------------------------ */
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const form = e.currentTarget
-    const fd = new FormData(form)
+  const done = actions.filter((item) => item.done).length;
+  const next = actions.find((item) => !item.done);
 
-    const what = (fd.get("what") as string)?.trim()
-    const who = (fd.get("who") as string)?.trim()
-    const deadline = fd.get("deadline") as string
-    if (!what || !deadline) return
+  const addTask = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const what = String(data.get("what") ?? "").trim();
+    const deadline = String(data.get("deadline") ?? "");
+    if (!what || !deadline) return setError("Bạn điền việc cần làm và hạn nhé.");
+    setAdding(true);
+    setError("");
+    if (await post("/api/career/action", { what, deadline })) {
+      form.reset();
+      router.refresh();
+    } else setError(SAVE_FAILED);
+    setAdding(false);
+  };
 
-    start(async () => {
-      try {
-        const res = await fetch("/api/career/action", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ what, who, deadline }),
-        })
-        if (!res.ok) throw 0
-        const { id } = await res.json()
-
-        setActs((prev) => [
-          ...prev,
-          { id, what, who, deadline, done: false },
-        ])
-
-        form.reset()
-        form.querySelector<HTMLInputElement>('[name="what"]')?.focus()
-        setError("")
-      } catch (err) {
-        console.error(err)
-        setError("Chưa thêm được việc này. Bạn thử lại sau ít phút nhé.")
-      }
-    })
-  }
-
-  /* ------------------------------- UI ----------------------------------- */
   return (
     <div className="space-y-8">
-      {!acts.length && (
-        <p className="rounded-xl bg-brand-green-soft p-4">
-          Chọn một nghề trong <Link href="/profile?step=compare" className="font-semibold underline underline-offset-4">bảng so sánh</Link> để
-          tạo sẵn bốn việc cho 30 ngày, hoặc tự thêm việc bên dưới.
-        </p>
+      {actions.length ? (
+        <>
+          <div>
+            <p className="mb-2 font-bold">
+              {job && `Đang thử nghề ${job}. `}Đã xong {done}/{actions.length} việc
+            </p>
+            <div className="h-3 rounded-full bg-line">
+              <div className="h-3 rounded-full bg-brand-green transition-all" style={{ width: `${(done / actions.length) * 100}%` }} />
+            </div>
+          </div>
+          <ol className="border-b border-line">
+            {actions.map((item) => (
+              <Task key={`${item.id}-${item.done}`} item={item} note={notes[item.id] ?? ""} open={item.id === next?.id} />
+            ))}
+          </ol>
+          {!next && (
+            <Link href="/profile?step=focus" className={btn.green}>
+              Sang bước Quyết định
+            </Link>
+          )}
+        </>
+      ) : (
+        <div className="rounded-2xl bg-brand-green-soft p-6">
+          <p className="mb-5 text-lg">Chọn một nghề trong bảng so sánh để tạo sẵn bốn việc cho 30 ngày.</p>
+          <Link href="/profile?step=compare" className={btn.green}>
+            Mở bảng so sánh
+          </Link>
+        </div>
       )}
 
-      {/* Quick-add form --------------------------------------------------- */}
-      <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-3">
-        <input name="what" aria-label="Việc cần làm" placeholder="Việc cần làm" className="min-w-[160px] flex-1 rounded border p-2" />
-        <input name="who"  aria-label="Phần thưởng" placeholder="Phần thưởng (không bắt buộc)" className="min-w-[140px] flex-1 rounded border p-2" />
-        <input name="deadline" aria-label="Hạn" type="date" lang="vi" className="rounded border p-2" />
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded bg-brand-green px-5 py-2 font-bold text-white hover:bg-brand-green-dark disabled:opacity-50"
-        >
-          {pending ? "Đang lưu…" : "Thêm"}
-        </button>
-      </form>
-      {error && <p role="alert" className="font-semibold text-red-700">{error}</p>}
+      <details>
+        <summary className="cursor-pointer font-semibold text-brand-green">Thêm việc của riêng bạn</summary>
+        <form onSubmit={addTask} className="mt-4 flex flex-wrap items-end gap-4">
+          <label className="min-w-[220px] flex-1 font-semibold">
+            Việc cần làm
+            <input name="what" maxLength={300} className="mt-1 block h-[52px] w-full rounded-xl border-2 border-line px-4 font-normal focus:border-brand-navy focus:outline-none" />
+          </label>
+          <label className="font-semibold">
+            Hạn
+            <input name="deadline" type="date" className="mt-1 block h-[52px] rounded-xl border-2 border-line px-4 font-normal focus:border-brand-navy focus:outline-none" />
+          </label>
+          <button type="submit" disabled={adding} className={`${btn.outline} disabled:opacity-60`}>
+            {adding ? "Đang lưu..." : "Thêm việc"}
+          </button>
+        </form>
+        {error && (
+          <p role="alert" className="mt-3 font-semibold text-red-700">
+            {error}
+          </p>
+        )}
+      </details>
 
-      {/* Tasks table ------------------------------------------------------ */}
-      <div className="overflow-x-auto">
-        <table className="w-full rounded border text-sm">
-          <thead className="select-none bg-gray-50">
-            <tr className="whitespace-nowrap">
-              <Th label="Việc cần làm" sortKey="what" />
-              <Th label="Phần thưởng"  sortKey="who" />
-              <Th label="Hạn" sortKey="deadline" />
-              <Th label="Trạng thái"   sortKey="status" />
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.length ? (
-              sorted.map((a) => (
-                <tr key={a.id} className="border-t">
-                  <td className="p-2">{a.what}</td>
-                  <td className="p-2 text-center">{a.who}</td>
-                  <td className="p-2 text-center">{fmt(a.deadline)}</td>
-                  <td className="p-2 text-center">
-                    <input type="checkbox" aria-label={`Đã xong: ${a.what}`} className="h-5 w-5" checked={a.done} onChange={() => toggleDone(a.id, a.done)} />
-                  </td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan={4} className="p-4 text-center italic text-gray-500">Chưa có hành động nào.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Progress chart --------------------------------------------------- */}
-      <section>
-        <GanttMini actions={acts} />
-      </section>
+      {past.length > 0 && (
+        <details>
+          <summary className="cursor-pointer font-semibold text-brand-green">Xem việc của nghề đã thử trước ({past.length})</summary>
+          <ul className="mt-4 space-y-4">
+            {past.map((item) => (
+              <li key={item.id}>
+                <p className="font-semibold">{item.what}</p>
+                <p className="text-muted">{item.done ? "Đã xong" : "Chưa làm"}</p>
+                {notes[item.id] && <p className="mt-1 whitespace-pre-line">{notes[item.id]}</p>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
-  )
+  );
+}
 
-  /* ---------- small helper ------------ */
-  function Th({ label, sortKey }: { label: string; sortKey: SortKey }) {
-    return (
-      <th className="cursor-pointer p-2" onClick={() => toggleSort(sortKey)}>
-        {label}{sort === sortKey && (dir === 1 ? " ▲" : " ▼")}
-      </th>
-    )
-  }
+function Task({ item, note: saved, open }: { item: Action; note: string; open: boolean }) {
+  const router = useRouter();
+  const [note, setNote] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const kind = planKind(item.what);
+  const guide = kind && kind !== "decide" ? GUIDE[kind] : null;
+
+  const save = async (done?: boolean) => {
+    setBusy(true);
+    setMessage(null);
+    let ok = note === saved || (await post("/api/career/note", { id: item.id, note }));
+    if (ok && done !== undefined) ok = await post("/api/career/action/done", { id: item.id, done });
+    setBusy(false);
+    setMessage(ok ? { text: "Đã lưu." } : { text: SAVE_FAILED, error: true });
+    if (ok) router.refresh();
+  };
+
+  return (
+    <li className="border-t border-line">
+      <details open={open}>
+        <summary className="flex cursor-pointer list-none items-start gap-4 py-5 [&::-webkit-details-marker]:hidden">
+          <span
+            aria-hidden
+            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold ${item.done ? "border-brand-green bg-brand-green text-white" : "border-muted"}`}
+          >
+            {item.done && "✓"}
+          </span>
+          <span>
+            <span className="block text-lg font-bold">{item.what}</span>
+            <span className={item.done ? "text-brand-green" : "text-muted"}>
+              {item.done ? "Đã xong" : `Hạn ${day(item.deadline)}`}
+              {item.who ? `. Phần thưởng: ${item.who}` : ""}
+            </span>
+          </span>
+        </summary>
+        <div className="pb-7 sm:pl-10">
+          {kind === "decide" ? (
+            <Link href="/profile?step=focus" className={btn.green}>
+              Sang bước Quyết định
+            </Link>
+          ) : (
+            <>
+              {guide && (
+                <div className="mb-5 rounded-2xl bg-brand-green-soft p-5">
+                  <p className="font-bold">{guide.title}</p>
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
+                    {guide.questions.map((question) => (
+                      <li key={question}>{question}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <label className="block font-bold">
+                Điều bạn học được
+                <textarea
+                  value={note}
+                  maxLength={MAX_NOTE}
+                  rows={4}
+                  onChange={(event) => {
+                    setMessage(null);
+                    setNote(event.target.value);
+                  }}
+                  className="mt-2 block w-full rounded-xl border-2 border-line p-4 font-normal focus:border-brand-navy focus:outline-none"
+                />
+              </label>
+              <div className="mt-4 flex flex-wrap items-center gap-4">
+                {!item.done && (
+                  <button type="button" disabled={busy} onClick={() => save(true)} className={`${btn.green} disabled:opacity-60`}>
+                    {busy ? "Đang lưu..." : "Đánh dấu đã xong"}
+                  </button>
+                )}
+                <button type="button" disabled={busy || note === saved} onClick={() => save()} className={`${btn.outline} disabled:opacity-50`}>
+                  Lưu ghi chú
+                </button>
+                {item.done && (
+                  <button type="button" disabled={busy} onClick={() => save(false)} className="font-semibold underline underline-offset-4">
+                    Đánh dấu chưa xong
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          {message && (
+            <p role="status" className={`mt-3 font-semibold ${message.error ? "text-red-700" : "text-brand-green"}`}>
+              {message.text}
+            </p>
+          )}
+        </div>
+      </details>
+    </li>
+  );
 }

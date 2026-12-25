@@ -6,6 +6,7 @@ export type JourneyFlags = {
   hasKnowdell: boolean;
   hasCompare: boolean;
   hasPlan: boolean;
+  hasDecision: boolean;
 };
 
 export function journeySteps(flags: JourneyFlags) {
@@ -35,7 +36,7 @@ export function nextJourneyStep(flags: JourneyFlags) {
   if (!flags.hasKnowdell)
     return {
       title: "Chọn điều quan trọng với bạn",
-      description: "Chọn 10 giá trị, 10 kỹ năng và 20 sở thích. Kết quả được dùng trong bảng so sánh nghề.",
+      description: "Chọn 10 giá trị, 10 kỹ năng và 20 nghề bạn quan tâm. Kết quả được dùng trong bảng so sánh nghề.",
       ctaLabel: "Bắt đầu chọn",
       ctaHref: "/knowdell",
     };
@@ -52,6 +53,13 @@ export function nextJourneyStep(flags: JourneyFlags) {
       description: "Chọn một nghề trong bảng so sánh để tạo kế hoạch gồm bốn việc.",
       ctaLabel: "Chọn nghề để thử",
       ctaHref: "/profile?step=compare",
+    };
+  if (!flags.hasDecision)
+    return {
+      title: "Làm tiếp kế hoạch 30 ngày",
+      description: "Làm từng việc, ghi lại điều học được, rồi quyết định đi tiếp hay đổi hướng.",
+      ctaLabel: "Mở kế hoạch",
+      ctaHref: "/profile?step=plan",
     };
   return {
     title: "Luyện phỏng vấn cho nghề bạn chọn",

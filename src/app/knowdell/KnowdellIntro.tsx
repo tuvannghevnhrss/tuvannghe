@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { btn } from "@/components/site/ui";
+import { btn, TextLink } from "@/components/site/ui";
 import { PRICES, SERVICE } from "@/lib/constants";
 import { dong } from "@/lib/formatVND";
 
@@ -11,7 +11,7 @@ type Props = {
 };
 
 const STEPS = [
-  "Chọn 10 giá trị, 10 kỹ năng và 20 sở thích",
+  "Chọn 10 giá trị, 10 kỹ năng và 20 nghề bạn quan tâm",
   "Chấm 3 nghề bạn đang cân nhắc theo những điều vừa chọn",
   "Nhận kế hoạch 30 ngày để thử một nghề",
 ];
@@ -44,6 +44,11 @@ export default function KnowdellIntro({ hasPaid, hasResult }: Props) {
       <button type="button" onClick={onStart} className={`${btn.green} w-full sm:w-auto`}>
         {hasResult ? "Mở hồ sơ của tôi" : hasPaid ? "Bắt đầu chọn" : `Mua trọn bộ ${dong(PRICES.knowdell)}`}
       </button>
+      {hasResult && hasPaid && (
+        <p className="mt-5">
+          <TextLink href="/knowdell/quiz">Sửa lựa chọn của tôi</TextLink>
+        </p>
+      )}
     </main>
   );
 }

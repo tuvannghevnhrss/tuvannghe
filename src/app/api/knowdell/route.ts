@@ -55,11 +55,16 @@ export async function POST(req: NextRequest) {
   }
 
   /* ── Lấy Knowdell cũ (để giữ nguyên phần chưa sửa) ── */
-  const { data: oldP } = await supabase
+  const { data: oldP, error: readError } = await supabase
     .from("career_profiles")
     .select("knowdell")
     .eq("user_id", uid)
     .maybeSingle();
+  // Đọc lỗi mà vẫn ghi thì sẽ xóa mất bảng so sánh, ghi chú và các lựa chọn khác.
+  if (readError) {
+    console.error("knowdell read error:", readError);
+    return NextResponse.json({ error: "Chưa lưu được, bạn thử lại nhé." }, { status: 500 });
+  }
   const prev = oldP?.knowdell ?? { values: [], skills: [], interests: [] };
 
   /* ── Giá trị cốt lõi ── */

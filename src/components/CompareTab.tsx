@@ -3,23 +3,32 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { btn } from "@/components/site/ui";
-import { RATINGS, summarise, type CompareData, type Criterion, type Rating } from "@/lib/career/compare";
+import { post } from "@/components/profile/post";
+import { bestJobs, minKnown, RATINGS, sameJob, summarise, type CompareData, type Criterion, type Rating } from "@/lib/career/compare";
 
-const post = (url: string, body: unknown) =>
-  fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-
-export default function CompareTab({ initial, criteria }: { initial: CompareData; criteria: Criterion[] }) {
+export default function CompareTab({ initial, criteria, candidates }: { initial: CompareData; criteria: Criterion[]; candidates: string[] }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 
   const summary = summarise(data, criteria);
-  const best = Math.max(0, ...summary.map((item) => item.points));
+  const best = bestJobs(summary, criteria.length);
+  const enough = summary.every((item) => item.known >= minKnown(criteria.length));
+  const emptySlot = data.jobs.findIndex((job) => !job.trim());
+  const quickPicks = emptySlot < 0 ? [] : candidates.filter((job) => !data.jobs.some((item) => sameJob(item, job)));
 
   const setJob = (index: number, value: string) => {
     setMessage(null);
     setData((prev) => ({ ...prev, jobs: prev.jobs.map((job, i) => (i === index ? value : job)) }));
+  };
+  /** Điền nghề vào ô trống; điểm cũ của ô đó thuộc về nghề đã xóa nên không giữ lại. */
+  const fillJob = (job: string) => {
+    setJob(emptySlot, job);
+    setData((prev) => ({
+      ...prev,
+      ratings: Object.fromEntries(Object.entries(prev.ratings).map(([id, row]) => [id, row.map((value, i) => (i === emptySlot ? "unknown" : value))])),
+    }));
   };
   const rate = (id: string, index: number, value: Rating) => {
     setMessage(null);
@@ -32,15 +41,20 @@ export default function CompareTab({ initial, criteria }: { initial: CompareData
 
   const save = async () => {
     setBusy(true);
-    const ok = await post("/api/career/compare", data).then((res) => res.ok, () => false);
+    const ok = await post("/api/career/compare", {
+      jobs: data.jobs,
+      // Chỉ gửi các dòng đang hiện, bỏ điểm của những giá trị người dùng không còn chọn
+      ratings: Object.fromEntries(criteria.flatMap(({ id }) => (data.ratings[id] ? [[id, data.ratings[id]]] : []))),
+    });
     setMessage(ok ? { text: "Đã lưu bảng so sánh." } : { text: "Chưa lưu được. Bạn thử lại sau ít phút nhé.", error: true });
     setBusy(false);
+    if (ok) router.refresh(); // cập nhật trạng thái trên hàng các bước
     return ok;
   };
   const tryJob = async (job: string, unknown: string[]) => {
     if (!(await save())) return;
     setBusy(true);
-    const ok = await post("/api/career/plan30", { job, unknown }).then((res) => res.ok, () => false);
+    const ok = await post("/api/career/plan30", { job, unknown });
     setBusy(false);
     if (!ok) return setMessage({ text: "Chưa tạo được kế hoạch. Bạn thử lại sau ít phút nhé.", error: true });
     router.push("/profile?step=plan");
@@ -63,6 +77,21 @@ export default function CompareTab({ initial, criteria }: { initial: CompareData
           </label>
         ))}
       </div>
+
+      {quickPicks.length > 0 && (
+        <div>
+          <p className="mb-3 font-semibold">Bấm để điền nhanh từ các nghề bạn quan tâm</p>
+          <ul className="flex flex-wrap gap-2">
+            {quickPicks.slice(0, 12).map((job) => (
+              <li key={job}>
+                <button type="button" onClick={() => fillJob(job)} className="rounded-xl border-2 border-line px-3 py-2 text-left font-semibold hover:border-brand-green">
+                  {job}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {summary.length > 0 && (
         <ul>
@@ -97,13 +126,11 @@ export default function CompareTab({ initial, criteria }: { initial: CompareData
           <h3 className="mb-4 text-xl font-bold">Chọn một nghề để thử trong 30 ngày</h3>
           <div className="grid gap-4 md:grid-cols-3">
             {summary.map((item) => (
-              <div key={item.index} className={`flex flex-col rounded-2xl p-5 ${best > 0 && item.points === best ? "bg-brand-green-soft" : "bg-[#f4f6f3]"}`}>
+              <div key={item.index} className={`flex flex-col rounded-2xl p-5 ${best.includes(item.index) ? "bg-brand-green-soft" : "bg-[#f4f6f3]"}`}>
                 <p className="break-words text-lg font-bold">{item.job}</p>
-                <p className="mt-1">
-                  {item.points}/{criteria.length * 2} điểm hợp
-                </p>
+                <p className="mt-1 font-semibold">{item.known ? `Hợp ${item.points}/${item.max} điểm trên ${item.known} điều đã biết` : "Chưa chấm dòng nào"}</p>
                 <p className="mb-5 text-muted">
-                  {item.unknown.length ? `Còn ${item.unknown.length} điều chưa biết, sẽ đưa vào kế hoạch để hỏi.` : "Bạn đã chấm đủ các dòng."}
+                  {item.unknown.length ? `Còn ${item.unknown.length} điều cần hỏi, sẽ đưa vào kế hoạch.` : "Bạn đã chấm đủ các dòng."}
                 </p>
                 <button type="button" disabled={busy} onClick={() => tryJob(item.job, item.unknown)} className={`${btn.green} mt-auto disabled:opacity-60`}>
                   Thử nghề này
@@ -111,7 +138,7 @@ export default function CompareTab({ initial, criteria }: { initial: CompareData
               </div>
             ))}
           </div>
-          <p className="mt-4 text-muted">Điểm chỉ giúp bạn nhìn rõ hơn. Bạn vẫn là người chọn.</p>
+          <p className="mt-4 text-muted">{!enough && `Mỗi nghề cần biết ít nhất ${minKnown(criteria.length)} điều thì so sánh mới rõ. `}Điểm chỉ giúp bạn nhìn rõ hơn. Bạn vẫn là người chọn.</p>
         </section>
       )}
 
