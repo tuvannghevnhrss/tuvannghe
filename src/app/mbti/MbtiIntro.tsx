@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 const STAT = [
   { value: '60',  label: 'Câu hỏi' },
   { value: '2',   label: 'Lựa chọn/câu' },
-  { value: 'Free', label: 'Phí' }
+  { value: '0 đ', label: 'Miễn phí' }
 ];
 const StatBox = ({ value, label }: { value: string; label: string }) => (
   <div className="border rounded-2xl py-6">
@@ -37,7 +37,6 @@ export default function MbtiIntro({ hasResult }: { hasResult:boolean }) {
       <div className="border border-dashed rounded-2xl p-6 text-left leading-6 inline-block">
         <p className="font-semibold mb-2">Quy trình:</p>
         <ol className="list-decimal list-inside space-y-1">
-          <li><b>Thanh toán</b> 0 đ (miễn phí)</li>
           <li><b>Hoàn thành</b> 60 câu hỏi – chọn đáp án đúng nhất với bạn</li>
           <li><b>Kết quả</b> sẽ được hiển thị trong Hồ sơ nghề nghiệp</li>
         </ol>
@@ -48,7 +47,7 @@ export default function MbtiIntro({ hasResult }: { hasResult:boolean }) {
         className="w-full max-w-md border rounded-xl py-4 font-semibold
                    hover:bg-blue-600 hover:text-white transition"
       >
-        {hasResult ? 'Xem lại kết quả' : 'Bắt đầu Quiz MBTI'}
+        {hasResult ? 'Xem lại kết quả' : 'Bắt đầu làm bài'}
       </button>
     </section>
   );

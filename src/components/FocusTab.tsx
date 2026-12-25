@@ -1,9 +1,3 @@
-/* --------------------------------------------------------------------------
-   src/components/FocusTab.tsx   –  Tab 3 · Mục tiêu ưu tiên
-   Gating: đọc duy nhất từ /api/profile/summary
-   - Knowdell: cần có knowdell_summary
-   - Holland: ưu tiên các khóa phổ biến; fallback = hasKnowdell
--------------------------------------------------------------------------- */
 "use client"
 
 import { useEffect, useState, useTransition } from "react"
@@ -29,42 +23,6 @@ export default function FocusTab ({ existing }: { existing: Goal | null }) {
   const [startDate , setStartDate ] = useState(existing?.start_date ?? "")
   const [endDate   , setEndDate   ] = useState(existing?.end_date   ?? "")
   const [supporter , setSupporter ] = useState(existing?.supporters ?? "")
-
-  /* ----------------------------- GATING --------------------------------- */
-  const [ok, setOk] = useState<boolean | null>(null)
-
-  useEffect(() => {
-    let alive = true
-    ;(async () => {
-      try {
-        const res = await fetch("/api/profile/summary", {
-          cache: "no-store",
-          credentials: "include",
-        })
-        if (!res.ok) throw new Error("bad response")
-        const json = await res.json()
-        const p = json?.profile ?? json ?? {}
-
-        // Knowdell
-        const hasKnowdell =
-          typeof p?.knowdell_summary === "string" &&
-          p.knowdell_summary.trim().length > 0
-
-        // Holland (như trên)
-        const hasHolland =
-          (typeof p?.holland_code === "string" && p.holland_code.trim().length > 0) ||
-          (typeof p?.holland_summary === "string" && p.holland_summary.trim().length > 0) ||
-          (typeof p?.holland?.letters === "string" && p.holland.letters.trim().length > 0) ||
-          Array.isArray(p?.holland_scores) ||
-          hasKnowdell
-
-        if (alive) setOk(Boolean(hasKnowdell && hasHolland))
-      } catch {
-        if (alive) setOk(false)
-      }
-    })()
-    return () => { alive = false }
-  }, [])
 
   /* ---------- fallback: fetch nếu prop rỗng ---------- */
   useEffect(() => {
@@ -106,17 +64,6 @@ export default function FocusTab ({ existing }: { existing: Goal | null }) {
   }
 
   /* ------------------------------- UI ----------------------------------- */
-  if (ok === null) {
-    return <p className="rounded border bg-gray-50 p-4 text-center">Đang kiểm tra điều kiện…</p>
-  }
-  if (!ok) {
-    return (
-      <p className="rounded border bg-yellow-50 p-4 text-center">
-        Hoàn tất <b>Holland</b> và <b>Knowdell</b> trước khi thiết lập <b>Mục tiêu ưu tiên</b>.
-      </p>
-    )
-  }
-
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
@@ -188,7 +135,7 @@ export default function FocusTab ({ existing }: { existing: Goal | null }) {
       <button
         onClick={handleSave}
         disabled={pending}
-        className="bg-indigo-600 hover:bg-indigo-700 text-white rounded px-6 py-2 disabled:opacity-50"
+        className="bg-brand-green font-bold hover:bg-brand-green-dark text-white rounded px-6 py-2 disabled:opacity-50"
       >
         {pending ? "Đang lưu…" : "Lưu & sang bước kế"}
       </button>

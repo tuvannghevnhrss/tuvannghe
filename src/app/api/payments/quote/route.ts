@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { PRICES, STATUS } from "@/lib/constants";
+import { hasCareerBundle } from "@/lib/entitlements";
+import { amountDue } from "@/lib/pricing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const PRICE = PRICES;
@@ -30,24 +32,17 @@ export async function GET(req: NextRequest) {
 
   const { data: paidRows } = await supa
     .from("payments")
-    .select("product")
+    .select("product, paid_at, created_at")
     .eq("user_id", user.id)
     .eq("status", STATUS.PAID);
 
   const paidSet = new Set<string>((paidRows ?? []).map((row) => row.product));
-  const knowdellPaid = paidSet.has("knowdell");
-  if (knowdellPaid) paidSet.add("holland");
+  // Trọn bộ hướng nghiệp có sẵn trong gói phỏng vấn Luyện tập và Tăng tốc
+  if (hasCareerBundle(paidSet)) paidSet.add("knowdell");
 
   const listPrice = PRICE[product];
 
-  let amount_due = listPrice;
-  if (product === "knowdell" && !paidSet.has("holland")) {
-    amount_due = PRICE.combo;
-  }
-
-  if (product === "holland" && knowdellPaid) {
-    amount_due = 0;
-  }
+  const amount_due = amountDue(product, paidRows ?? []);
 
   let discount = 0;
   if (rawCode?.trim()) {

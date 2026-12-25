@@ -41,9 +41,9 @@ export default function InterviewQuotaBadge() {
   }
 
   const parts = [
-    access.remaining.module1 !== null ? `M1: ${access.remaining.module1}` : "M1: ∞",
-    access.remaining.module2 !== null ? `M2: ${access.remaining.module2}` : "M2: ∞",
-    access.remaining.module3 !== null ? `M3: ${access.remaining.module3}` : "M3: ∞",
+    access.remaining.module1 !== null ? `Từng câu: ${access.remaining.module1}` : "Từng câu: ∞",
+    access.remaining.module2 !== null ? `Thử với AI: ${access.remaining.module2}` : "Thử với AI: ∞",
+    access.remaining.module3 !== null ? `Như thật: ${access.remaining.module3}` : "Như thật: ∞",
   ].join(" · ");
 
   const outOfQuota =

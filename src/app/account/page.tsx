@@ -5,7 +5,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   Cog6ToothIcon,
-  GiftIcon,
   HeartIcon,
   MicrophoneIcon,
   PuzzlePieceIcon,
@@ -16,14 +15,18 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getInterviewAccess } from "@/app/api/interview/_lib/access";
 import ProductCard from "@/components/account/ProductCard";
+import { parseCompare } from "@/lib/career/compare";
+import { journeySteps, nextJourneyStep } from "@/lib/career/journey";
+import { MODULE_NAMES } from "@/lib/constants";
+import { hasCareerBundle } from "@/lib/entitlements";
 
 const PRODUCT_LABEL: Record<string, string> = {
   mbti: "MBTI",
   holland: "Holland",
-  knowdell: "Giá trị bản thân",
-  interview_starter: "Phỏng vấn AI — Khởi động",
-  interview_pro: "Phỏng vấn AI — Luyện tập",
-  interview_premium: "Phỏng vấn AI — Tăng tốc",
+  knowdell: "Trọn bộ hướng nghiệp",
+  interview_starter: "Luyện phỏng vấn, gói Khởi động",
+  interview_pro: "Luyện phỏng vấn, gói Luyện tập",
+  interview_premium: "Luyện phỏng vấn, gói Tăng tốc",
 };
 
 const PAYMENT_STATUS_LABEL: Record<string, string> = {
@@ -39,8 +42,6 @@ function formatDate(value: string) {
   return new Date(value).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-const JOURNEY_NUMERALS = ["①", "②", "③", "④", "⑤", "⑥"];
-
 export default async function AccountPage() {
   const supabase = await createSupabaseServerClient();
   const {
@@ -48,7 +49,7 @@ export default async function AccountPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/signup?redirectedFrom=/account");
 
-  const [profileRes, careerRes, paymentsRes, goalRes, actionsRes, access] = await Promise.all([
+  const [profileRes, careerRes, paymentsRes, actionsRes, access] = await Promise.all([
     supabase.from("profiles").select("full_name, avatar_url").eq("user_id", user.id).maybeSingle(),
     supabase
       .from("career_profiles")
@@ -60,15 +61,13 @@ export default async function AccountPage() {
       .select("id, product, status, amount, amount_paid, amount_due, created_at")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
-    supabase.from("career_goal").select("job, goals").eq("user_id", user.id).maybeSingle(),
-    supabase.from("career_actions").select("id").eq("user_id", user.id),
+        supabase.from("career_actions").select("id").eq("user_id", user.id),
     getInterviewAccess(user.id),
   ]);
 
   const profile = profileRes.data;
   const career = careerRes.data;
   const payments = paymentsRes.data ?? [];
-  const goal = goalRes.data;
   const actions = actionsRes.data ?? [];
 
   const displayName =
@@ -83,10 +82,7 @@ export default async function AccountPage() {
 
   // Cùng logic đã dùng ở /profile (paidSet từ bảng payments, status="paid") —
   // không tính lại theo cách khác để tránh 2 nguồn sự thật lệch nhau.
-  const paidSet = new Set(payments.filter((p) => p.status === "paid").map((p) => p.product));
-  const hollandOwned = paidSet.has("holland");
-  const knowdellOwned = paidSet.has("knowdell");
-  const havePaidCombo = hollandOwned && knowdellOwned;
+  const bundleOwned = hasCareerBundle(payments.filter((p) => p.status === "paid").map((p) => p.product));
 
   const hasMbti = Boolean(career?.mbti_type);
 
@@ -100,76 +96,17 @@ export default async function AccountPage() {
       .join("");
   }
 
-  const kb = (career?.knowdell as { values?: unknown[]; skills?: unknown[]; interests?: unknown[] } | null) ?? {};
+  const kb = (career?.knowdell as { values?: unknown[]; skills?: unknown[]; interests?: unknown[]; compare?: unknown } | null) ?? {};
   const hasKnowdell = Boolean(kb.values?.length || kb.skills?.length || kb.interests?.length);
-  const hasSummary = typeof career?.knowdell_summary === "string" && career.knowdell_summary.trim().length > 0;
-  const hasGoal = Boolean(goal?.job || goal?.goals);
-  const hasPlan = actions.length > 0;
-  const comboDoneCount = [hasMbti, Boolean(hollandCode), hasKnowdell].filter(Boolean).length;
-
-  // ── Hành trình hướng nghiệp (6 bước, tóm tắt — không copy UI /profile) ──
-  const journeySteps = [
-    { label: "MBTI", done: hasMbti },
-    { label: "Holland", done: Boolean(hollandCode) },
-    { label: "Giá trị bản thân", done: hasKnowdell },
-    { label: "Gợi ý nghề", done: hasSummary },
-    { label: "Mục tiêu", done: hasGoal },
-    { label: "Kế hoạch", done: hasPlan },
-  ];
-  const journeyDoneCount = journeySteps.filter((s) => s.done).length;
-
-  // ── Bước tiếp theo — theo đúng thứ tự phụ thuộc thật, ẩn nếu không còn gì
-  // để gợi ý (không mock, không tự bịa bước tiếp theo). ──
-  const nextStep = !hasMbti
-    ? {
-        title: "Bạn chưa bắt đầu hành trình hướng nghiệp.",
-        description: "MBTI là điểm khởi đầu phù hợp nhất để hiểu bản thân trước khi đi sâu hơn.",
-        ctaLabel: "Làm MBTI",
-        ctaHref: "/mbti",
-      }
-    : !hollandCode
-      ? {
-          title: "Bạn đã hoàn thành MBTI.",
-          description: "Hãy thực hiện Holland để xác định nhóm nghề phù hợp hơn.",
-          ctaLabel: "Làm Holland",
-          ctaHref: "/holland",
-        }
-      : !hasKnowdell
-        ? {
-            title: "Bạn đã có MBTI và Holland.",
-            description: "Hãy làm Giá trị bản thân để hiểu điều bạn ưu tiên khi chọn nghề.",
-            ctaLabel: "Làm Giá trị bản thân",
-            ctaHref: "/knowdell",
-          }
-        : !hasSummary
-          ? {
-              title: "Bạn đã đủ dữ liệu để xem gợi ý nghề phù hợp.",
-              description: "Chạy phân tích kết hợp để hệ thống gợi ý hướng nghề nên ưu tiên.",
-              ctaLabel: "Xem gợi ý nghề",
-              ctaHref: "/profile?step=options",
-            }
-          : !hasGoal
-            ? {
-                title: "Bạn đã có định hướng nghề nghiệp.",
-                description: "Hãy thiết lập mục tiêu nghề nghiệp cụ thể cho bước tiếp theo.",
-                ctaLabel: "Thiết lập mục tiêu",
-                ctaHref: "/profile?step=focus",
-              }
-            : !hasPlan
-              ? {
-                  title: "Bạn đã có mục tiêu nghề nghiệp.",
-                  description: "Hãy lập kế hoạch hành động cụ thể để đạt mục tiêu đó.",
-                  ctaLabel: "Lập kế hoạch",
-                  ctaHref: "/profile?step=plan",
-                }
-              : !access.package
-                ? {
-                    title: "Bạn đã hoàn thành hồ sơ hướng nghiệp.",
-                    description: "Bước tiếp theo là luyện phỏng vấn AI để sẵn sàng ứng tuyển.",
-                    ctaLabel: "Xem gói phỏng vấn",
-                    ctaHref: "/pricing",
-                  }
-                : null; // Không còn gì để gợi ý — ẩn section, không tự bịa.
+  const flags = {
+    hasHolland: Boolean(hollandCode),
+    hasBundle: bundleOwned,
+    hasKnowdell,
+    hasCompare: parseCompare(kb.compare).jobs.some(Boolean),
+    hasPlan: actions.length > 0,
+  };
+  const steps = journeySteps(flags);
+  const nextStep = nextJourneyStep(flags);
 
   return (
     <main className="mx-auto max-w-[1080px] px-4 py-10 sm:px-6 lg:px-8">
@@ -229,18 +166,17 @@ export default async function AccountPage() {
         <section>
           <div className="flex items-baseline justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Hành trình hướng nghiệp</h2>
-            <span className="text-xs font-medium text-slate-400">{journeyDoneCount}/6 bước hoàn thành</span>
+            <span className="text-xs font-medium text-slate-400">{steps.filter((step) => step.done).length}/{steps.length} bước đã xong</span>
           </div>
 
           <div className="mt-4 flex flex-wrap gap-2.5 rounded-[24px] border border-slate-100 bg-white/85 p-5">
-            {journeySteps.map((step, index) => (
+            {steps.map((step) => (
               <span
                 key={step.label}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
                   step.done ? "bg-emerald-50 text-emerald-700" : "bg-slate-50 text-slate-400"
                 }`}
               >
-                <span className="font-semibold">{JOURNEY_NUMERALS[index]}</span>
                 {step.label}
                 <span>{step.done ? "✓" : "○"}</span>
               </span>
@@ -249,7 +185,6 @@ export default async function AccountPage() {
         </section>
 
         {/* ── 3. Tôi nên làm gì tiếp theo? ─────────────────────────────── */}
-        {nextStep && (
           <section className="rounded-[24px] border border-emerald-100 bg-emerald-50/50 p-6">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Bước tiếp theo</h2>
             <p className="mt-3 text-base font-semibold text-slate-900">{nextStep.title}</p>
@@ -258,10 +193,9 @@ export default async function AccountPage() {
               href={nextStep.ctaHref}
               className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
             >
-              {nextStep.ctaLabel} →
+              {nextStep.ctaLabel}
             </Link>
           </section>
-        )}
 
         {/* ── 4. Tôi đang sở hữu sản phẩm nào? / 5. Còn bao nhiêu lượt? ── */}
         <section>
@@ -281,27 +215,25 @@ export default async function AccountPage() {
               icon={PuzzlePieceIcon}
               name="Holland"
               description="Trắc nghiệm nhóm nghề RIASEC"
-              status={!hollandOwned ? "not_owned" : hollandCode ? "owned_completed" : "owned_unused"}
+              status={hollandCode ? "owned_completed" : "owned_unused"}
               resultLabel={hollandCode ?? undefined}
               cta={
-                !hollandOwned
-                  ? { label: "Mua ngay", href: "/payment?product=holland" }
-                  : hollandCode
-                    ? { label: "Xem kết quả", href: "/holland/result" }
-                    : { label: "Làm Holland", href: "/holland" }
+                hollandCode
+                  ? { label: "Xem kết quả", href: "/holland/result" }
+                  : { label: "Làm miễn phí", href: "/holland/quiz" }
               }
             />
 
             <ProductCard
               icon={HeartIcon}
-              name="Giá trị bản thân"
-              description="Giá trị, kỹ năng & sở thích nghề nghiệp (Knowdell)"
-              status={!knowdellOwned ? "not_owned" : hasKnowdell ? "owned_completed" : "owned_unused"}
+              name="Trọn bộ hướng nghiệp"
+              description="Điều quan trọng với bạn, so sánh 3 nghề, kế hoạch 30 ngày"
+              status={!bundleOwned ? "not_owned" : flags.hasPlan ? "owned_completed" : hasKnowdell ? "owned_active" : "owned_unused"}
               cta={
-                !knowdellOwned
-                  ? { label: "Mua ngay", href: "/payment?product=knowdell" }
+                !bundleOwned
+                  ? { label: "Xem trọn bộ", href: "/pricing" }
                   : hasKnowdell
-                    ? { label: "Xem kết quả", href: "/profile?step=trait" }
+                    ? { label: "Tiếp tục", href: nextStep.ctaHref }
                     : { label: "Làm bài đánh giá", href: "/knowdell" }
               }
             />
@@ -316,14 +248,14 @@ export default async function AccountPage() {
               cta={
                 access.package
                   ? { label: "Luyện tập phỏng vấn", href: "/interview" }
-                  : { label: "Xem gói phỏng vấn", href: "/pricing" }
+                  : { label: "Xem gói phỏng vấn", href: "/pricing?nhu-cau=phong-van" }
               }
             >
               {access.package && (
                 <div className="mt-4 grid grid-cols-3 gap-3 border-t border-emerald-100/70 pt-4">
-                  {(["module1", "module2", "module3"] as const).map((key, index) => (
+                  {([["module1", "module-1"], ["module2", "module-2"], ["module3", "module-3"]] as const).map(([key, id]) => (
                     <div key={key} className="rounded-2xl bg-white/70 px-3 py-2.5 text-center">
-                      <p className="text-xs text-slate-500">Module {index + 1}</p>
+                      <p className="text-xs text-slate-500">{MODULE_NAMES[id]}</p>
                       <p className="mt-0.5 text-sm font-semibold text-slate-900">
                         {access.remaining[key] === null ? "Không giới hạn" : `${access.remaining[key]} lượt`}
                       </p>
@@ -331,33 +263,6 @@ export default async function AccountPage() {
                   ))}
                 </div>
               )}
-            </ProductCard>
-
-            <ProductCard
-              icon={GiftIcon}
-              name="Combo Hướng nghiệp"
-              description="Bao gồm MBTI · Holland · Giá trị bản thân"
-              status={havePaidCombo ? "owned_active" : "not_owned"}
-              featured
-              cta={
-                havePaidCombo
-                  ? {
-                      label: "Tiếp tục",
-                      href: !hasMbti ? "/mbti" : !hollandCode ? "/holland" : !hasKnowdell ? "/knowdell" : "/profile?step=trait",
-                    }
-                  : { label: "Xem quyền lợi", href: "/pricing" }
-              }
-            >
-              {havePaidCombo ? (
-                <div className="mt-4 space-y-1.5 border-t border-emerald-100/70 pt-4 text-sm">
-                  <p className={hasMbti ? "text-emerald-700" : "text-slate-400"}>{hasMbti ? "✓" : "○"} MBTI</p>
-                  <p className={hollandCode ? "text-emerald-700" : "text-slate-400"}>{hollandCode ? "✓" : "○"} Holland</p>
-                  <p className={hasKnowdell ? "text-emerald-700" : "text-slate-400"}>
-                    {hasKnowdell ? "✓" : "○"} Giá trị bản thân
-                  </p>
-                  <p className="pt-1.5 text-xs font-medium text-slate-500">Tiến độ: {comboDoneCount}/3 hoàn thành</p>
-                </div>
-              ) : null}
             </ProductCard>
           </div>
         </section>

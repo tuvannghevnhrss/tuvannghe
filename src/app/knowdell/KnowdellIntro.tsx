@@ -1,23 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { SERVICE } from "@/lib/constants";
+import { btn } from "@/components/site/ui";
+import { PRICES, SERVICE } from "@/lib/constants";
+import { dong } from "@/lib/formatVND";
 
 type Props = {
   hasPaid: boolean;
   hasResult: boolean;
 };
 
-const PRICE = 100_000;
-const priceLabel = PRICE.toLocaleString("vi-VN");
-
-/* Ô thống kê nhỏ */
-const StatBox = ({ value, label }: { value: string; label: string }) => (
-  <div className="flex flex-col items-center rounded-xl border p-6 shadow-sm">
-    <span className="text-3xl font-extrabold">{value}</span>
-    <span className="mt-1 text-sm text-gray-500">{label}</span>
-  </div>
-);
+const STEPS = [
+  "Chọn 10 giá trị, 10 kỹ năng và 20 sở thích",
+  "Chấm 3 nghề bạn đang cân nhắc theo những điều vừa chọn",
+  "Nhận kế hoạch 30 ngày để thử một nghề",
+];
 
 export default function KnowdellIntro({ hasPaid, hasResult }: Props) {
   const router = useRouter();
@@ -33,54 +30,19 @@ export default function KnowdellIntro({ hasPaid, hasResult }: Props) {
   };
 
   return (
-    <main className="mx-auto max-w-lg px-6 py-12 text-center space-y-10">
-      {/* Tiêu đề & mô tả */}
-      <header className="space-y-2">
-        <h1 className="text-2xl font-bold">
-          Bộ thẻ Giá trị Bản thân Knowdell
-        </h1>
-        <p className="text-gray-600">
-          Chọn 10/54 thẻ giá trị để xác định điều bạn coi trọng nhất trong công việc.
-        </p>
-      </header>
-
-      {/* 3 ô thống kê */}
-      <section className="grid grid-cols-3 gap-4">
-        <StatBox value="54"   label="Thẻ" />
-        <StatBox value="10"   label="Chọn" />
-        <StatBox value="100K" label="Phí" />
-      </section>
-
-      {/* Quy trình */}
-      <section className="rounded-xl border border-dashed p-6 text-left leading-6">
-        <h2 className="font-semibold mb-2">Quy trình:</h2>
-        <ol className="list-decimal pl-5 space-y-1">
-          <li>
-            <b>Thanh toán</b> {priceLabel} đ phí (bằng QR tại trang thanh toán)
+    <main className="mx-auto max-w-2xl px-5 py-12 text-ink">
+      <h1 className="text-balance text-[32px] font-extrabold leading-tight tracking-tight sm:text-[42px]">Điều gì quan trọng với bạn khi chọn việc?</h1>
+      <p className="mt-4 text-lg text-muted">Holland cho biết bạn thích làm gì. Phần này giúp bạn chọn giữa vài nghề cụ thể.</p>
+      <ol className="my-8 space-y-4">
+        {STEPS.map((step, index) => (
+          <li key={step} className="flex gap-4 border-t border-line pt-4">
+            <span className="font-extrabold text-brand-green">{index + 1}</span>
+            {step}
           </li>
-          <li>
-            <b>Kéo-thả</b> 10 thẻ giá trị quan trọng nhất với bạn
-          </li>
-          <li>
-            <b>Kết quả</b> sẽ được lưu vào Hồ sơ Nghề nghiệp
-          </li>
-        </ol>
-      </section>
-
-      {/* Nút hành động */}
-      <button
-        onClick={onStart}
-        className="
-          w-full rounded-xl border-2 border-indigo-600 bg-indigo-600/90
-          px-6 py-3 font-medium text-white transition
-          hover:bg-indigo-600
-        "
-      >
-        {hasResult
-          ? "Xem kết quả Knowdell"
-          : hasPaid
-          ? "Bắt đầu Quiz Knowdell"
-          : `Thanh toán ${priceLabel} đ`}
+        ))}
+      </ol>
+      <button type="button" onClick={onStart} className={`${btn.green} w-full sm:w-auto`}>
+        {hasResult ? "Mở hồ sơ của tôi" : hasPaid ? "Bắt đầu chọn" : `Mua trọn bộ ${dong(PRICES.knowdell)}`}
       </button>
     </main>
   );

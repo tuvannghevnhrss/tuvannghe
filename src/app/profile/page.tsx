@@ -4,11 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import nextDynamic from "next/dynamic";
 import type { PropsWithChildren } from "react";
-import {
-  ArrowRightIcon,
-  CheckCircleIcon,
-  SparklesIcon,
-} from "@heroicons/react/24/outline";
+import { CheckCircleIcon } from "@heroicons/react/24/outline";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import StepTabs from "@/components/StepTabs";
 import HollandRadar from "@/components/HollandRadarClient";
@@ -18,11 +14,17 @@ import HollandRadar from "@/components/HollandRadarClient";
 const OptionsTab = nextDynamic(() => import("@/components/OptionsTab"));
 const FocusTab = nextDynamic(() => import("@/components/FocusTab"));
 const PlanTab = nextDynamic(() => import("@/components/PlanTab"));
+const CompareTab = nextDynamic(() => import("@/components/CompareTab"));
 import { MBTI_MAP } from "@/lib/mbtiDescriptions";
 import { HOLLAND_MAP } from "@/lib/hollandDescriptions";
 import { toText } from "@/lib/toText";
+import { btn } from "@/components/site/ui";
+import { buildCriteria, parseCompare } from "@/lib/career/compare";
+import { journeySteps, nextJourneyStep } from "@/lib/career/journey";
+import { hasCareerBundle } from "@/lib/entitlements";
+import { isHollandScore, readHolland } from "@/lib/holland";
 
-type StepKey = "trait" | "options" | "focus" | "plan";
+type StepKey = "trait" | "options" | "compare" | "focus" | "plan";
 
 function toDict<T extends Record<string, any>>(rows: T[] | null, key: keyof T) {
   return Object.fromEntries((rows ?? []).map((row) => [row[key] as string, row.vi]));
@@ -30,85 +32,8 @@ function toDict<T extends Record<string, any>>(rows: T[] | null, key: keyof T) {
 
 function getCurrentStep(raw: string | string[] | undefined): StepKey {
   const value = Array.isArray(raw) ? raw[0] : raw;
-  if (value === "options" || value === "focus" || value === "plan") return value;
+  if (value === "options" || value === "compare" || value === "focus" || value === "plan") return value;
   return "trait";
-}
-
-function progressState(flags: {
-  hasMbti: boolean;
-  hasHolland: boolean;
-  hasKnowdell: boolean;
-  hasSummary: boolean;
-  hasGoal: boolean;
-  hasPlan: boolean;
-}) {
-  if (!flags.hasMbti) {
-    return {
-      title: "Bạn chưa bắt đầu hành trình hướng nghiệp",
-      description:
-        "MBTI là điểm vào phù hợp nhất để mở hồ sơ và hiểu bản thân trước khi đi sâu hơn.",
-      ctaLabel: "Bắt đầu với MBTI",
-      ctaHref: "/mbti",
-    };
-  }
-
-  if (!flags.hasHolland) {
-    return {
-      title: "Bạn đã có MBTI, bước tiếp theo là Holland",
-      description:
-        "Holland giúp chuyển từ hiểu tính cách sang hiểu nhóm nghề và môi trường công việc phù hợp.",
-      ctaLabel: "Làm Holland",
-      ctaHref: "/holland",
-    };
-  }
-
-  if (!flags.hasKnowdell) {
-    return {
-      title: "Bạn đã có nền tảng định hướng, giờ cần làm rõ giá trị bản thân",
-      description:
-        "Knowdell giúp bạn hiểu điều mình ưu tiên khi chọn nghề, chọn công ty và xây lộ trình.",
-      ctaLabel: "Làm Giá trị bản thân",
-      ctaHref: "/knowdell",
-    };
-  }
-
-  if (!flags.hasSummary) {
-    return {
-      title: "Bạn đã đủ dữ liệu để xem gợi ý nghề phù hợp",
-      description:
-        "Hãy chạy phân tích kết hợp để hệ thống gợi ý hướng nghề và công việc nên ưu tiên.",
-      ctaLabel: "Xem gợi ý nghề",
-      ctaHref: "/profile?step=options",
-    };
-  }
-
-  if (!flags.hasGoal) {
-    return {
-      title: "Bạn đã có định hướng, giờ cần chốt mục tiêu nghề nghiệp",
-      description:
-        "Mục tiêu càng rõ thì kế hoạch hành động và phần luyện phỏng vấn càng chính xác.",
-      ctaLabel: "Thiết lập mục tiêu",
-      ctaHref: "/profile?step=focus",
-    };
-  }
-
-  if (!flags.hasPlan) {
-    return {
-      title: "Bạn đã có mục tiêu, bước tiếp theo là kế hoạch hành động",
-      description:
-        "Chia nhỏ mục tiêu thành những việc cụ thể để chuyển từ định hướng sang hành động.",
-      ctaLabel: "Lập kế hoạch",
-      ctaHref: "/profile?step=plan",
-    };
-  }
-
-  return {
-    title: "Hồ sơ đã sẵn sàng, hãy chuyển sang luyện phỏng vấn AI",
-    description:
-      "Khi đã rõ mục tiêu và lộ trình, bước tiếp theo là luyện cách thể hiện bản thân trước nhà tuyển dụng.",
-    ctaLabel: "Bắt đầu luyện phỏng vấn AI",
-    ctaHref: "/interview",
-  };
 }
 
 export default async function Profile({
@@ -156,53 +81,14 @@ export default async function Profile({
       .order("deadline", { ascending: true }),
   ]);
 
-  const profile = profileRes.data;
-
-  if (!profile) {
-    return (
-      <DashboardShell>
-        <header className="space-y-4">
-          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-1.5 text-sm font-medium text-emerald-700">
-            <SparklesIcon className="h-4 w-4" />
-            Dashboard cá nhân
-          </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">
-            Bạn chưa bắt đầu hồ sơ hướng nghiệp
-          </h1>
-          <p className="max-w-3xl text-sm leading-7 text-slate-600">
-            Đây sẽ là nơi lưu kết quả MBTI, Holland, Giá trị bản thân, mục tiêu và kế hoạch hành động.
-            Bước đầu tiên phù hợp nhất là làm MBTI để mở hồ sơ.
-          </p>
-        </header>
-
-        <NextStepCard
-          title="Bắt đầu với MBTI để mở hành trình"
-          description="Sau MBTI, bạn có thể làm tiếp Holland và Giá trị bản thân để nhận gợi ý nghề phù hợp hơn."
-          ctaLabel="Bắt đầu với MBTI"
-          ctaHref="/mbti"
-          secondaryLabel="Xem hub hướng nghiệp"
-          secondaryHref="/career"
-        />
-
-        <ProgressTimeline
-          steps={[
-            ["MBTI", false],
-            ["Holland", false],
-            ["Giá trị", false],
-            ["Gợi ý nghề", false],
-            ["Mục tiêu", false],
-            ["Kế hoạch", false],
-          ]}
-        />
-      </DashboardShell>
-    );
-  }
+  // Chưa có dòng hồ sơ thì hiển thị như hồ sơ trống, để người vừa mua trọn bộ vẫn dùng được ngay.
+  const profile = profileRes.data ?? { mbti_type: null, holland_profile: null, knowdell_summary: null, knowdell: null, suggested_jobs: null };
 
   const valueDict = toDict(valuesRes.data, "value_key");
   const skillDict = toDict(skillsRes.data, "skill_key");
   const interestDict = toDict(interestsRes.data, "interest_key");
 
-  const kb = profile.knowdell ?? {};
+  const kb = (profile.knowdell ?? {}) as { values?: { value_key?: string }[]; skills?: unknown[]; interests?: unknown[]; compare?: unknown };
   const valuesVI = toText(kb.values, [valueDict]);
   const skillsVI = toText(kb.skills, [skillDict]);
   const interestsVI = toText(kb.interests, [interestDict]);
@@ -223,7 +109,10 @@ export default async function Profile({
       .join("");
   }
 
-  const hollandSections = hollandCode
+  const holland = isHollandScore(profile.holland_profile) ? readHolland(profile.holland_profile) : null;
+  const hollandUnclear = Boolean(holland?.flat || holland?.low);
+
+  const hollandSections = hollandCode && !hollandUnclear
     ? hollandCode.split("").map((code) => ({
         code,
         info: HOLLAND_MAP[code as keyof typeof HOLLAND_MAP],
@@ -233,71 +122,36 @@ export default async function Profile({
   const mbtiCode: string | null = profile.mbti_type ?? null;
   const mbtiInfo = mbtiCode ? MBTI_MAP[mbtiCode as keyof typeof MBTI_MAP] : null;
 
-  const paidSet = new Set((paymentsRes.data ?? []).map((item) => item.product));
-  const hasResult = Boolean(hollandCode && interestsVI.length);
-  const havePaidCombo = ["holland", "knowdell"].every((item) => paidSet.has(item));
-  const canAnalyse = hasResult || havePaidCombo;
+  const hasBundle = hasCareerBundle((paymentsRes.data ?? []).map((item) => item.product));
+  const canAnalyse = Boolean(hollandCode && interestsVI.length);
   const hasAnalysed =
     typeof profile.knowdell_summary === "string" && profile.knowdell_summary.trim().length > 0;
 
   const goal = goalRes.data ?? null;
   const actions = actionsRes.data ?? [];
+  const compare = parseCompare(kb.compare);
+  const topValues = (kb.values ?? [])
+    .slice(0, 3)
+    .flatMap((item) => (item.value_key ? [{ id: item.value_key, label: valueDict[item.value_key] ?? item.value_key }] : []));
 
   const flags = {
-    hasMbti: Boolean(mbtiCode),
     hasHolland: Boolean(hollandCode),
+    hasBundle,
     hasKnowdell: Boolean(valuesVI.length || skillsVI.length || interestsVI.length),
-    hasSummary: hasAnalysed,
-    hasGoal: Boolean(goal?.job || goal?.goals),
+    hasCompare: compare.jobs.some(Boolean),
     hasPlan: actions.length > 0,
   };
-
-  const progress = [
-    flags.hasMbti,
-    flags.hasHolland,
-    flags.hasKnowdell,
-    flags.hasSummary,
-    flags.hasGoal,
-    flags.hasPlan,
-  ].filter(Boolean).length;
-  const dashboardState = progressState(flags);
+  const nextStep = nextJourneyStep(flags);
   const displayName = user.user_metadata?.full_name ?? user.email?.split("@")[0] ?? "bạn";
 
   return (
     <DashboardShell>
-      <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-1.5 text-sm font-medium text-emerald-700">
-            <SparklesIcon className="h-4 w-4" />
-            Dashboard cá nhân
-          </div>
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">
-            Hồ sơ hướng nghiệp của {displayName}
-          </h1>
-          <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600">
-            Theo dõi kết quả đã có, bước tiếp theo và kế hoạch hành động trong một màn hình gọn hơn.
-          </p>
-        </div>
-        <p className="text-sm font-semibold text-emerald-700">{progress}/6 bước đã hoàn thành</p>
+      <header>
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Hồ sơ hướng nghiệp của {displayName}</h1>
       </header>
 
-      <ProgressTimeline
-        steps={[
-          ["MBTI", flags.hasMbti],
-          ["Holland", flags.hasHolland],
-          ["Giá trị", flags.hasKnowdell],
-          ["Gợi ý nghề", flags.hasSummary],
-          ["Mục tiêu", flags.hasGoal],
-          ["Kế hoạch", flags.hasPlan],
-        ]}
-      />
-
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryTile label="MBTI" value={mbtiCode ?? "Chưa có"} />
-        <SummaryTile label="Holland" value={hollandCode ?? "Chưa có"} />
-        <SummaryTile label="Giá trị nổi bật" value={valuesVI[0] ?? "Chưa có"} />
-        <SummaryTile label="Mục tiêu hiện tại" value={goal?.job ?? "Chưa có"} />
-      </section>
+      <NextStepCard {...nextStep} />
+      <ProgressTimeline steps={journeySteps(flags)} />
 
       <nav className="rounded-2xl border border-white/70 bg-white/90 p-4 shadow-[0_18px_50px_rgba(15,23,42,0.06)]">
         <StepTabs current={step} />
@@ -306,26 +160,10 @@ export default async function Profile({
       {step === "trait" && (
         <section className="grid gap-5 lg:grid-cols-3">
           <CompactResultCard
-            eyebrow="MBTI"
-            title={mbtiCode ? `MBTI: ${mbtiCode}` : "Chưa có MBTI"}
-            actionHref={!mbtiCode ? "/mbti" : undefined}
-            actionLabel={!mbtiCode ? "Làm MBTI" : undefined}
-          >
-            {mbtiCode && mbtiInfo ? (
-              <>
-                <p className="text-sm leading-7 text-slate-600">{mbtiInfo.intro}</p>
-                <PreviewList title="Thế mạnh nổi bật" items={mbtiInfo.strengths} limit={3} />
-              </>
-            ) : (
-              <EmptyState text="MBTI là điểm bắt đầu để hiểu tính cách và phong cách làm việc." />
-            )}
-          </CompactResultCard>
-
-          <CompactResultCard
             eyebrow="Holland"
-            title={hollandCode ? `Holland: ${hollandCode}` : "Chưa có Holland"}
-            actionHref={!hollandCode ? "/holland" : undefined}
-            actionLabel={!hollandCode ? "Làm Holland" : undefined}
+            title={!hollandCode ? "Chưa có Holland" : hollandUnclear ? "Holland: chưa rõ nhóm nổi bật" : `Holland: ${hollandCode}`}
+            actionHref={!hollandCode ? "/holland/quiz" : "/holland/result"}
+            actionLabel={!hollandCode ? "Làm miễn phí" : "Xem đầy đủ"}
           >
             {hollandCode ? (
               <div className="space-y-4">
@@ -348,10 +186,10 @@ export default async function Profile({
           </CompactResultCard>
 
           <CompactResultCard
-            eyebrow="Giá trị bản thân"
-            title={flags.hasKnowdell ? "Giá trị ưu tiên" : "Chưa có Giá trị bản thân"}
+            eyebrow="Trọn bộ hướng nghiệp"
+            title={flags.hasKnowdell ? "Điều quan trọng với bạn" : "Chưa chọn điều quan trọng với bạn"}
             actionHref={!flags.hasKnowdell ? "/knowdell" : undefined}
-            actionLabel={!flags.hasKnowdell ? "Làm Knowdell" : undefined}
+            actionLabel={!flags.hasKnowdell ? (hasBundle ? "Bắt đầu" : "Tìm hiểu") : undefined}
           >
             {flags.hasKnowdell ? (
               <div className="space-y-5">
@@ -363,57 +201,55 @@ export default async function Profile({
               <EmptyState text="Phần này giúp làm rõ điều bạn ưu tiên khi chọn nghề và môi trường làm việc." />
             )}
           </CompactResultCard>
+
+          <CompactResultCard
+            eyebrow="MBTI"
+            title={mbtiCode ? `MBTI: ${mbtiCode}` : "Chưa có MBTI"}
+            actionHref={!mbtiCode ? "/mbti" : undefined}
+            actionLabel={!mbtiCode ? "Làm MBTI" : undefined}
+          >
+            {mbtiCode && mbtiInfo ? (
+              <>
+                <p className="text-sm leading-7 text-slate-600">{mbtiInfo.intro}</p>
+                <PreviewList title="Thế mạnh nổi bật" items={mbtiInfo.strengths} limit={3} />
+              </>
+            ) : (
+              <EmptyState text="Bài thêm về kiểu tính cách, miễn phí. Không bắt buộc." />
+            )}
+          </CompactResultCard>
         </section>
       )}
 
       {step === "options" && (
-        <Panel>
-          <SectionIntro
-            eyebrow="Gợi ý nghề phù hợp"
-            title="Phân tích tổng hợp từ Holland và Giá trị bản thân"
-            description="Phần này dùng dữ liệu hiện có để gợi ý hướng nghề và công việc phù hợp hơn với bạn."
-          />
-          <OptionsTab canAnalyse={canAnalyse} hasAnalysed={hasAnalysed} />
+        <Panel title="Gợi ý nghề" text="AI đọc kết quả Holland và điều quan trọng với bạn để gợi ý. Hãy coi đây là điểm bắt đầu để tìm hiểu.">
+          {hasBundle ? <OptionsTab canAnalyse={canAnalyse} hasAnalysed={hasAnalysed} /> : <BundleGate />}
         </Panel>
       )}
 
-      {step === "focus" && (
-        <Panel>
-          <SectionIntro
-            eyebrow="Mục tiêu nghề nghiệp"
-            title="Chốt mục tiêu rõ hơn trước khi lập kế hoạch"
-            description="Từ kết quả hướng nghiệp, chọn nghề hoặc hướng đi bạn muốn ưu tiên để hệ thống hỗ trợ phần kế hoạch tốt hơn."
-          />
-          <FocusTab existing={goal} />
+      {step === "compare" && (
+        <Panel title="So sánh 3 nghề" text="Điền các nghề bạn đang cân nhắc rồi chấm từng dòng. Dòng nào chưa rõ thì để “Chưa biết”.">
+          {hasBundle ? <CompareTab initial={compare} criteria={buildCriteria(topValues)} /> : <BundleGate />}
         </Panel>
       )}
 
       {step === "plan" && (
-        <Panel>
-          <SectionIntro
-            eyebrow="Kế hoạch hành động"
-            title="Chuyển từ định hướng sang việc cần làm"
-            description="Khi mục tiêu đã rõ, phần này giúp bạn bẻ nhỏ thành các hành động cụ thể và theo dõi tiến độ."
-          />
-          <PlanTab actions={actions} />
+        <Panel title="Kế hoạch 30 ngày" text="Làm từng việc nhỏ để biết nghề này có hợp với bạn không trước khi quyết định lớn.">
+          {hasBundle || flags.hasPlan ? <PlanTab actions={actions} /> : <BundleGate />}
         </Panel>
       )}
 
-      <NextStepCard
-        title={dashboardState.title}
-        description={dashboardState.description}
-        ctaLabel={dashboardState.ctaLabel}
-        ctaHref={dashboardState.ctaHref}
-        secondaryLabel="Mở Phỏng vấn AI"
-        secondaryHref="/interview"
-      />
+      {step === "focus" && (
+        <Panel title="Mục tiêu" text="Ghi lại nghề bạn chọn và điều cần đạt được.">
+          <FocusTab existing={goal} />
+        </Panel>
+      )}
     </DashboardShell>
   );
 }
 
 function DashboardShell({ children }: PropsWithChildren) {
   return (
-    <div className="bg-[linear-gradient(180deg,#f8fafc_0%,#ffffff_18%,#f8fafc_100%)]">
+    <div className="bg-white text-ink">
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
         {children}
       </div>
@@ -421,120 +257,54 @@ function DashboardShell({ children }: PropsWithChildren) {
   );
 }
 
-function NextStepCard({
-  title,
-  description,
-  ctaLabel,
-  ctaHref,
-  secondaryLabel,
-  secondaryHref,
-}: {
-  title: string;
-  description: string;
-  ctaLabel: string;
-  ctaHref: string;
-  secondaryLabel: string;
-  secondaryHref: string;
-}) {
+function BundleGate() {
   return (
-    <section className="rounded-2xl bg-slate-950 p-6 text-white shadow-[0_18px_60px_rgba(15,23,42,0.16)]">
-      <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-300">
-            Bước tiếp theo
-          </p>
-          <h2 className="mt-3 text-2xl font-bold">{title}</h2>
-          <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-300">{description}</p>
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
-          <Link
-            href={ctaHref}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600"
-          >
-            {ctaLabel}
-            <ArrowRightIcon className="h-4 w-4" />
-          </Link>
-          <Link
-            href={secondaryHref}
-            className="rounded-2xl border border-white/15 bg-white/5 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-white/10"
-          >
-            {secondaryLabel}
-          </Link>
-        </div>
+    <div className="rounded-2xl bg-brand-green-soft p-6">
+      <p className="mb-4">Phần này nằm trong trọn bộ hướng nghiệp.</p>
+      <Link href="/pricing" className={btn.green}>
+        Xem trọn bộ
+      </Link>
+    </div>
+  );
+}
+
+function NextStepCard({ title, description, ctaLabel, ctaHref }: ReturnType<typeof nextJourneyStep>) {
+  return (
+    <section className="grid gap-5 rounded-2xl bg-brand-navy p-6 text-white sm:p-8 lg:grid-cols-[1fr_auto] lg:items-center">
+      <div>
+        <p className="font-semibold text-brand-yellow">Việc nên làm tiếp</p>
+        <h2 className="mt-1 text-2xl font-bold">{title}</h2>
+        <p className="mt-2 max-w-3xl">{description}</p>
       </div>
+      <Link href={ctaHref} className={btn.yellow}>
+        {ctaLabel}
+      </Link>
     </section>
   );
 }
 
-function ProgressTimeline({ steps }: { steps: [string, boolean][] }) {
-  const doneCount = steps.filter(([, done]) => done).length;
-
+function ProgressTimeline({ steps }: { steps: { label: string; done: boolean }[] }) {
   return (
-    <section className="rounded-2xl border border-white/70 bg-white/90 p-5 shadow-[0_18px_50px_rgba(15,23,42,0.06)]">
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="text-base font-semibold text-slate-950">Tiến độ hành trình</h2>
-        <span className="text-sm font-semibold text-emerald-700">
-          {doneCount}/{steps.length}
-        </span>
-      </div>
-      <div className="grid gap-3 md:grid-cols-6">
-        {steps.map(([label, done], index) => (
-          <div
-            key={label}
-            className={`rounded-2xl border px-3 py-3 text-sm ${
-              done ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-slate-50 text-slate-500"
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <span
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                  done ? "bg-emerald-600 text-white" : "bg-white text-slate-400"
-                }`}
-              >
-                {index + 1}
-              </span>
-              <span className="font-semibold">{label}</span>
-            </div>
-            <p className="mt-2 text-xs">{done ? "Đã có" : "Chưa có"}</p>
-          </div>
-        ))}
-      </div>
-    </section>
+    <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {steps.map((step) => (
+        <li key={step.label} className={`border-t-4 pt-3 ${step.done ? "border-brand-green" : "border-line"}`}>
+          <p className="font-bold">{step.label}</p>
+          <p className={step.done ? "text-brand-green" : "text-muted"}>{step.done ? "Đã xong" : "Chưa làm"}</p>
+        </li>
+      ))}
+    </ol>
   );
 }
 
-function SummaryTile({ label, value }: { label: string; value: string }) {
+function Panel({ title, text, children }: PropsWithChildren<{ title: string; text: string }>) {
   return (
-    <article className="rounded-2xl border border-white/70 bg-white/90 p-5 shadow-[0_18px_50px_rgba(15,23,42,0.06)]">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">{label}</p>
-      <p className="mt-3 truncate text-xl font-bold text-slate-950">{value}</p>
-    </article>
-  );
-}
-
-function Panel({ children }: PropsWithChildren) {
-  return (
-    <section className="space-y-6 rounded-2xl border border-white/70 bg-white/90 p-6 shadow-[0_18px_50px_rgba(15,23,42,0.06)]">
+    <section className="space-y-6 rounded-2xl border border-line bg-white p-5 sm:p-8">
+      <div className="max-w-3xl">
+        <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
+        <p className="mt-2 text-muted">{text}</p>
+      </div>
       {children}
     </section>
-  );
-}
-
-function SectionIntro({
-  eyebrow,
-  title,
-  description,
-}: {
-  eyebrow: string;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="max-w-3xl">
-      <p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-600">{eyebrow}</p>
-      <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">{title}</h2>
-      <p className="mt-3 text-sm leading-7 text-slate-600">{description}</p>
-    </div>
   );
 }
 

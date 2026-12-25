@@ -17,17 +17,12 @@ export type ServiceKey = (typeof SERVICE)[keyof typeof SERVICE];
 /** Giá NIÊM YẾT (đồng) – KHÔNG trừ khuyến mãi */
 export const PRICES: Record<ServiceKey, number> = {
   mbti              : 0,
-  holland           : 20_000,
-  knowdell          : 100_000,
+  holland           : 0,        // miễn phí, không cần thanh toán
+  knowdell          : 90_000,   // trọn bộ hướng nghiệp
   combo             : 90_000,
   interview_starter : 89_000,
   interview_pro     : 199_000,
   interview_premium : 379_000,
-};
-
-/** Thành phần cấu thành combo */
-export const COMBO_COMPONENTS: Record<string, string[]> = {
-  combo: [SERVICE.MBTI, SERVICE.HOLLAND, SERVICE.KNOWDELL],
 };
 
 /** Trạng thái thanh toán (luôn chữ thường để khớp DB) */
@@ -66,16 +61,14 @@ export const INTERVIEW_PACKAGES: InterviewPackageMeta[] = [
     popular      : false,
     color        : "slate",
     limits: {
-      module1    : 5,
+      module1    : 6,
       module2    : 2,
       module3    : 0,
-      assessments: "Holland cơ bản (tặng kèm)",
+      assessments: "Không có",
     },
     features: [
-      "5 buổi luyện ghi âm Module 1",
-      "2 buổi Module 2 — Live AI hỏi đáp",
-      "Tặng 1 bài Holland cơ bản",
-      "Voucher nâng cấp 50.000đ trong 7 ngày",
+      "6 buổi luyện từng câu",
+      "2 buổi phỏng vấn thử với AI",
     ],
   },
   {
@@ -91,14 +84,14 @@ export const INTERVIEW_PACKAGES: InterviewPackageMeta[] = [
       module1    : 20,
       module2    : 8,
       module3    : 1,
-      assessments: "Holland + Knowdell",
+      assessments: "Trọn bộ",
     },
     features: [
-      "20 buổi Module 1 — ghi âm & AI feedback",
-      "8 buổi Module 2 — Live AI hỏi đáp theo lượt",
-      "1 buổi Module 3 — giả lập video thời gian thực",
+      "20 buổi luyện từng câu",
+      "8 buổi phỏng vấn thử với AI",
+      "1 buổi phỏng vấn như thật",
       "Cá nhân hóa câu hỏi theo JD & CV",
-      "Trắc nghiệm Holland + Knowdell",
+      "Trọn bộ hướng nghiệp",
       "AI feedback chi tiết sau mỗi buổi",
     ],
   },
@@ -115,11 +108,13 @@ export const INTERVIEW_PACKAGES: InterviewPackageMeta[] = [
       module1    : 40,
       module2    : 20,
       module3    : 3,
-      assessments: "Holland + Knowdell + MBTI",
+      assessments: "Trọn bộ",
     },
     features: [
-      "40 buổi Module 1 + 20 buổi Module 2",
-      "3 buổi Module 3 — giả lập video thời gian thực",
+      "40 buổi luyện từng câu",
+      "20 buổi phỏng vấn thử với AI",
+      "3 buổi phỏng vấn như thật",
+      "Trọn bộ hướng nghiệp",
       "Cá nhân hóa sâu theo vị trí ứng tuyển",
       "Báo cáo tiến bộ theo thời gian",
       "Ưu tiên hỗ trợ qua Zalo / email",
@@ -127,22 +122,9 @@ export const INTERVIEW_PACKAGES: InterviewPackageMeta[] = [
   },
 ];
 
-/* ───────────────────────────────────────────────────────── */
-/* Tiện ích: tính số tiền còn thiếu cho combo (không tính mã giảm) */
-
-/**
- * @param paidProducts  mảng product đã "paid" của user (mbti, holland, knowdell)
- * @returns số tiền còn thiếu để đủ 90 K
- *
- *   comboOutstanding(['mbti'])            // 80 000
- *   comboOutstanding(['mbti','holland'])  // 60 000
- *   comboOutstanding(['mbti','holland','knowdell']) // 0
- */
-export function comboOutstanding(paidProducts: string[]): number {
-  const already = paidProducts.reduce((sum, p) => {
-    if (p in PRICES && p !== SERVICE.COMBO) return sum + PRICES[p as keyof typeof PRICES];
-    return sum;
-  }, 0);
-
-  return Math.max(0, PRICES.combo - already);
-}
+/** Tên ba cách luyện phỏng vấn hiển thị cho người dùng (mã nội bộ vẫn là module 1, 2, 3). */
+export const MODULE_NAMES = {
+  "module-1": "Luyện từng câu",
+  "module-2": "Phỏng vấn thử với AI",
+  "module-3": "Phỏng vấn như thật",
+} as const;

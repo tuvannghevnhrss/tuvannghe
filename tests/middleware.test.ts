@@ -79,7 +79,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("khách (chưa đăng nhập, không có cookie phiên)", () => {
   beforeEach(() => (scenario = { user: null }));
 
-  it.each(["/", "/career", "/blog", "/blog/bai-viet", "/tuyendung", "/nhatuyendung", "/pricing", "/privacy", "/mbti", "/mbti/thanks", "/holland", "/knowdell", "/interview", "/auth/update-password", "/signup", "/api/interview/roles"])(
+  it.each(["/", "/career", "/blog", "/blog/bai-viet", "/tuyendung", "/nhatuyendung", "/pricing", "/privacy", "/mbti", "/mbti/thanks", "/holland", "/holland/quiz", "/holland/result", "/knowdell", "/interview", "/auth/update-password", "/signup", "/api/interview/roles"])(
     "%s xem được",
     async (path) => expect(await outcome(await visit(path))).toBe("pass"),
   );
@@ -87,7 +87,6 @@ describe("khách (chưa đăng nhập, không có cookie phiên)", () => {
   it.each([
     ["/knowdell/skills", "/signup?redirectedFrom=%2Fknowdell%2Fskills"],
     ["/knowdell/interests", "/signup?redirectedFrom=%2Fknowdell%2Finterests"],
-    ["/holland/quiz", "/signup?redirectedFrom=%2Fholland%2Fquiz"],
     ["/profile", "/signup?redirectedFrom=%2Fprofile"],
     ["/account", "/signup?redirectedFrom=%2Faccount"],
     ["/payment?product=holland", "/signup?redirectedFrom=%2Fpayment%3Fproduct%3Dholland"],
@@ -152,9 +151,6 @@ describe("đã đăng nhập, chưa trả phí", () => {
   );
 
   it.each([
-    ["/holland/quiz", "/payment?product=holland"],
-    ["/holland/result", "/payment?product=holland"],
-    ["/holland/thanks", "/payment?product=holland"],
     ["/knowdell/quiz", "/payment?product=knowdell"],
     ["/knowdell/skills", "/payment?product=knowdell"],
     ["/knowdell/interests", "/payment?product=knowdell"],
@@ -167,18 +163,20 @@ describe("đã đăng nhập, chưa trả phí", () => {
 });
 
 describe("đã trả phí", () => {
-  it("Holland trả phí vào được quiz, kết quả, cảm ơn; chưa mua Knowdell thì bị chặn ở Knowdell", async () => {
-    scenario = { user: { id: "u2" }, paid: ["holland"] };
-    for (const p of ["/holland/quiz", "/holland/result", "/holland/thanks"]) expect(await outcome(await visit(p, { cookie: SESSION })), p).toBe("pass");
-    expect(await outcome(await visit("/knowdell/skills", { cookie: SESSION }))).toBe("-> /payment?product=knowdell");
+  it("chỉ từng mua Holland hoặc gói Khởi động thì chưa có trọn bộ hướng nghiệp", async () => {
+    for (const product of ["holland", "interview_starter"]) {
+      scenario = { user: { id: "u2" }, paid: [product] };
+      expect(await outcome(await visit("/knowdell/skills", { cookie: SESSION })), product).toBe("-> /payment?product=knowdell");
+    }
   });
 
-  it("Knowdell trả phí vào được các trang Knowdell, và quiz Holland (giữ điều kiện cũ: Holland hoặc Knowdell) nhưng không vào trang cảm ơn của Holland", async () => {
-    scenario = { user: { id: "u3" }, paid: ["knowdell"] };
-    for (const p of ["/knowdell/quiz", "/knowdell/skills", "/knowdell/interests", "/knowdell/thanks", "/holland/quiz", "/holland/result"]) {
-      expect(await outcome(await visit(p, { cookie: SESSION })), p).toBe("pass");
+  it("mua trọn bộ, hoặc gói phỏng vấn có kèm trọn bộ, thì vào được các trang Knowdell", async () => {
+    for (const product of ["knowdell", "interview_pro", "interview_premium"]) {
+      scenario = { user: { id: "u3" }, paid: [product] };
+      for (const p of ["/knowdell/quiz", "/knowdell/skills", "/knowdell/interests", "/knowdell/thanks"]) {
+        expect(await outcome(await visit(p, { cookie: SESSION })), `${product} ${p}`).toBe("pass");
+      }
     }
-    expect(await outcome(await visit("/holland/thanks", { cookie: SESSION }))).toBe("-> /payment?product=holland");
   });
 
   it("truy vấn thanh toán lỗi thì CHẶN (không cho qua), kèm error=1, không log mã người dùng", async () => {

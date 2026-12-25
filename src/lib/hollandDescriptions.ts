@@ -39,7 +39,6 @@ export const HOLLAND_MAP: Record<HollandType, HollandProfile> = {
     ],
     careers: [
       'Nông – lâm – ngư nghiệp và các ngành liên quan',
-      'Khoa học máy tính & Công nghệ thông tin',
       'Xây dựng, bảo trì, chế tạo (quy trình sản xuất)',
       'Thủ công, chế tác (mỹ nghệ, kim hoàn, nội thất)',
       'Vận hành – vận chuyển (logistics, điều phối)',
@@ -75,6 +74,7 @@ export const HOLLAND_MAP: Record<HollandType, HollandProfile> = {
       'Khoa học tự nhiên & công nghệ (vật lý, hóa học, sinh học)',
       'Kỹ thuật & công nghệ (kiến trúc sư, kỹ sư, kỹ thuật viên)',
       'Chẩn đoán y khoa (bác sĩ, dược sĩ, chuyên viên y khoa)',
+      'Khoa học máy tính & Công nghệ thông tin',
       'Phân tích dữ liệu – thống kê – nghiên cứu thị trường',
     ],
   },

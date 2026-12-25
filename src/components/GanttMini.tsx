@@ -1,14 +1,3 @@
-"use client";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Cell,
-} from "recharts";
-
 /* dữ liệu nhận từ PlanTab */
 export interface Action {
   id: string;
@@ -18,35 +7,19 @@ export interface Action {
   done: boolean;
 }
 
+/** Thanh tiến độ của kế hoạch: đã xong bao nhiêu việc. */
 export default function GanttMini({ actions }: { actions: Action[] }) {
-  if (!actions.length)
-    return (
-      <p className="text-sm italic text-gray-500">
-        Chưa đủ dữ liệu để vẽ tiến độ.
-      </p>
-    );
-
-  /* ---------- gom theo trạng thái ---------- */
-  const doneCnt  = actions.filter(a => a.done).length;
-  const todoCnt  = actions.length - doneCnt;
-
-  const data = [
-    { name: "Hoàn thành", value: doneCnt, color: "#6366f1" },
-    { name: "Chưa",       value: todoCnt, color: "#d1d5db" },
-  ];
+  if (!actions.length) return null;
+  const done = actions.filter((action) => action.done).length;
 
   return (
-    <ResponsiveContainer width="100%" height={220}>
-      <BarChart data={data}>
-        <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-        <YAxis allowDecimals={false} />
-        <Tooltip formatter={(v:any)=>`${v} việc`} />
-        <Bar dataKey="value" isAnimationActive={false}>
-          {data.map((e, idx) => (
-            <Cell key={idx} fill={e.color}/>
-          ))}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <div>
+      <p className="mb-2 font-bold">
+        Đã xong {done}/{actions.length} việc
+      </p>
+      <div className="h-3 rounded-full bg-line">
+        <div className="h-3 rounded-full bg-brand-green transition-all" style={{ width: `${(done / actions.length) * 100}%` }} />
+      </div>
+    </div>
   );
 }

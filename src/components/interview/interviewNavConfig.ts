@@ -9,9 +9,9 @@ export type InterviewModuleNavItem = {
 };
 
 export const interviewModules: InterviewModuleNavItem[] = [
-  { href: "/interview/module-1", label: "Module 1", description: "Luyện trả lời từng câu", icon: MicrophoneIcon },
-  { href: "/interview/module-2", label: "Module 2", description: "Phỏng vấn Live theo lượt", icon: SignalIcon },
-  { href: "/interview/module-3", label: "Module 3", description: "Mô phỏng phỏng vấn thực tế", icon: PlayCircleIcon },
+  { href: "/interview/module-1", label: "Luyện từng câu", description: "Ghi âm, nhận góp ý", icon: MicrophoneIcon },
+  { href: "/interview/module-2", label: "Phỏng vấn thử với AI", description: "Hỏi đáp theo lượt", icon: SignalIcon },
+  { href: "/interview/module-3", label: "Phỏng vấn như thật", description: "Trò chuyện liên tục, có video", icon: PlayCircleIcon },
 ];
 
 export const INTERVIEW_SIDEBAR_STORAGE_KEY = "interview_sidebar_collapsed";

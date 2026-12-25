@@ -88,10 +88,13 @@ Respond with JSON in this shape:
   "strengths": ["..."],
   "weaknesses": ["..."],
   "tips": ["..."],
-  "keywords": ["..."]
+  "keywords": ["..."],
+  "improved_answer": "..."
 }
 
-${vietnamese ? "Tat ca strengths, weaknesses, tips, keywords phai bang tieng Viet." : "All strengths, weaknesses, tips, keywords must be in English."}
+"improved_answer" rewrites the candidate's own answer in 2-4 spoken sentences and fixes the main weakness. Use only facts from the transcript. Where a detail or number is missing, write a placeholder in square brackets such as [con so that cua ban]; never invent facts.
+
+${vietnamese ? "improved_answer phai bang tieng Viet co dau. Tat ca strengths, weaknesses, tips, keywords phai bang tieng Viet." : "All strengths, weaknesses, tips, keywords must be in English."}
 
 Role: ${params.roleName ?? "Unknown"}
 Difficulty: ${params.difficultyName ?? "Unknown"}

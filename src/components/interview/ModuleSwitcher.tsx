@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 import { MicrophoneIcon, PlayCircleIcon, SignalIcon } from "@heroicons/react/24/outline";
 
 const modules = [
-  { href: "/interview/module-1", label: "Module 1", icon: MicrophoneIcon },
-  { href: "/interview/module-2", label: "Module 2", icon: SignalIcon },
-  { href: "/interview/module-3", label: "Module 3", icon: PlayCircleIcon },
+  { href: "/interview/module-1", label: "Luyện từng câu", icon: MicrophoneIcon },
+  { href: "/interview/module-2", label: "Phỏng vấn thử với AI", icon: SignalIcon },
+  { href: "/interview/module-3", label: "Phỏng vấn như thật", icon: PlayCircleIcon },
 ];
 
 /**

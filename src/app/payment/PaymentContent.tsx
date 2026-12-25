@@ -1,7 +1,6 @@
 /* ------------------------------------------------------------------
    src/app/payment/PaymentContent.tsx
    - Hiển thị giá / mã giảm / QR
-   - Logic mới: nếu user đã trả tiền Knowdell thì Holland auto “paid”
 ------------------------------------------------------------------ */
 "use client";
 
@@ -11,11 +10,18 @@ import type { ServiceKey } from "@/lib/constants";
 
 const START_PATH: Partial<Record<ServiceKey, string>> = {
   mbti              : "/mbti/quiz",
-  holland           : "/holland/quiz",
   knowdell          : "/knowdell",
   interview_starter : "/interview",
   interview_pro     : "/interview",
   interview_premium : "/interview",
+};
+
+const PRODUCT_NAME: Partial<Record<ServiceKey, string>> = {
+  mbti              : "MBTI",
+  knowdell          : "Trọn bộ hướng nghiệp",
+  interview_starter : "Gói Khởi động",
+  interview_pro     : "Gói Luyện tập",
+  interview_premium : "Gói Tăng tốc",
 };
 
 type Props = { product: ServiceKey };
@@ -35,6 +41,7 @@ export default function PaymentContent({ product }: Props) {
   const [coupon,   setCoupon] = useState("");
   const [amount,   setAmount] = useState<number | null>(null);
   const [discount, setDisc]   = useState(0);
+  const [upgradeCredit, setUpgradeCredit] = useState(0);
   const [qr,       setQr]     = useState<string | null>(null);
   const [error,    setErr]    = useState("");
   const [busy,     setBusy]   = useState(false);
@@ -68,36 +75,16 @@ export default function PaymentContent({ product }: Props) {
     }
   }
 
-  /** nếu X==holland & knowdell đã paid → redirect */
-  async function maybeSkipForHolland() {
-    if (product !== "holland") return false;
-    const knowdell = await fetchQuote("knowdell");
-    if ("paid" in knowdell && knowdell.paid) {
-      // ghi “đã thanh toán” vào DB cho holland (1 request nhẹ, không blocking)
-      fetch("/api/payments/checkout", {
-        method : "POST",
-        body   : JSON.stringify({ product: "holland", freeByBundle: true }),
-        cache  : "no-store",
-      }).finally(() => {
-        window.location.replace(destURL);
-      });
-      return true;
-    }
-    return false;
-  }
-
   /* ---------------------- 1. lấy quote đầu ---------------------- */
   useEffect(() => {
     (async () => {
       try {
-        // 👉 nếu holland được bundle bởi knowdell
-        if (await maybeSkipForHolland()) return;
-
         const res = await fetchQuote(product);
         if ("error" in res) { setAmount(-1); return; }
 
         setAmount(res.amount);
         setDisc  (res.discount);
+        setUpgradeCredit(res.listPrice - res.amount_due);
 
         if (res.paid) {                       // đã ghi PAID
           window.location.replace(destURL);
@@ -205,7 +192,7 @@ export default function PaymentContent({ product }: Props) {
   return (
     <div className="mx-auto max-w-sm space-y-6 text-center">
       <h2 className="mt-9 text-xl font-semibold">
-        Thanh&nbsp;toán gói {product.toUpperCase()}
+        {PRODUCT_NAME[product] ?? "Thanh toán"}
       </h2>
 
       <p>
@@ -217,6 +204,11 @@ export default function PaymentContent({ product }: Props) {
           </span>
         )}
       </p>
+      {upgradeCredit > 0 && (
+        <p className="text-sm text-slate-600">
+          Đã trừ {upgradeCredit.toLocaleString("vi-VN")} đ của gói bạn mua trong 7 ngày qua.
+        </p>
+      )}
 
       {/* coupon */}
       <div className="flex justify-center gap-2">

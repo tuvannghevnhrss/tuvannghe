@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server'
 
 import { analyseKnowdell }                 from '@/lib/career/analyseKnowdell'
+import { userHasCareerBundle }             from '@/lib/career/access'
 import { suggestJobs }                     from '@/lib/career/matchJobs'
 import { createSupabaseRouteServerClient } from '@/lib/supabase/server'
 
@@ -30,6 +31,10 @@ export async function POST() {
       return NextResponse.json({ error: 'AUTH' }, { status: 401 })
     }
     const uid = user.id
+
+    if (!(await userHasCareerBundle(supabase, uid))) {
+      return NextResponse.json({ error: 'PAYMENT_REQUIRED' }, { status: 403 })
+    }
 
     /* ------------------------------------------------------------------- *
      * 3) (GIỮ LOGIC CŨ) Đọc dữ liệu cần thiết cho phân tích

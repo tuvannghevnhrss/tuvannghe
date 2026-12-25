@@ -32,9 +32,9 @@ type DashboardPayload = {
 };
 
 const moduleLabel: Record<string, string> = {
-  "module-1": "Module 1 · Ghi âm",
-  "module-2": "Module 2 · Live AI",
-  "module-3": "Module 3 · Thực tiễn",
+  "module-1": "Luyện từng câu",
+  "module-2": "Phỏng vấn thử với AI",
+  "module-3": "Phỏng vấn như thật",
 };
 
 // Nhãn hiển thị cho người dùng cuối — không bao giờ lộ trạng thái kỹ thuật
@@ -169,13 +169,13 @@ export default function InterviewProgressPage() {
           </div>
           <h2 className="text-xl font-semibold text-slate-950">Bạn chưa có buổi luyện nào</h2>
           <p className="max-w-sm text-sm leading-6 text-slate-500">
-            Hãy bắt đầu với Module 1 để làm quen với cách AI đánh giá câu trả lời của bạn.
+            Hãy bắt đầu với phần Luyện từng câu để làm quen với cách AI đánh giá câu trả lời của bạn.
           </p>
           <Link
             href="/interview/module-1"
             className="mt-2 rounded-2xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
           >
-            Bắt đầu Module 1
+            Luyện từng câu
           </Link>
         </div>
       </div>

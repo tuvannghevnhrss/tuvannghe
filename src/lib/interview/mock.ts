@@ -57,7 +57,7 @@ export const interviewInsights: InterviewInsight[] = [
   },
   {
     title: "Gợi ý tiếp theo",
-    text: "Nên ưu tiên Module 2 cho role Frontend Middle để luyện eye contact và pacing khi trả lời.",
+    text: "Nên ưu tiên Phỏng vấn thử với AI cho role Frontend Middle để luyện eye contact và pacing khi trả lời.",
   },
 ];
 

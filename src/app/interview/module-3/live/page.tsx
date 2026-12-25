@@ -206,7 +206,7 @@ export default function Module3LivePage() {
       if (!sessionRes.ok) {
         const errBody = await sessionRes.json().catch(() => ({})) as { error?: string; message?: string };
         if (sessionRes.status === 401) { router.replace("/signup?redirectedFrom=/interview/module-3"); return; }
-        if (sessionRes.status === 403) { router.replace("/pricing?reason=quota"); return; }
+        if (sessionRes.status === 403) { router.replace(`/pricing?reason=${errBody.error === "QUOTA_EXCEEDED" ? "quota" : "package"}`); return; }
         throw new Error(errBody.message ?? "SESSION_FAILED");
       }
       const { session_id, ephemeral_key } = (await sessionRes.json()) as {
@@ -469,7 +469,7 @@ export default function Module3LivePage() {
             <SignalIcon className="h-5 w-5 text-emerald-600" />
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-emerald-500">
-                Module 3
+                Phỏng vấn như thật
               </p>
               <p className="text-base font-semibold text-slate-900">
                 Phỏng vấn Real-time

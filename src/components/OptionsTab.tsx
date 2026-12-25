@@ -85,7 +85,7 @@ export default function OptionsTab({
   if (!canAnalyse) {
     return (
       <p className="rounded border bg-yellow-50 p-4 text-center">
-        Hoàn tất <b>Holland</b> và <b>Knowdell</b> trước khi phân tích.
+        Bạn cần làm xong <b>Holland</b> và phần <b>điều quan trọng với bạn</b> để xem gợi ý.
       </p>
     )
   }
@@ -96,9 +96,9 @@ export default function OptionsTab({
         <button
           onClick={runAnalyse}
           disabled={loading}
-          className="rounded bg-indigo-600 px-6 py-2 text-white disabled:opacity-50"
+          className="rounded bg-brand-green font-bold px-6 py-2 text-white disabled:opacity-50"
         >
-          {loading ? 'Đang phân tích…' : 'Phân tích kết hợp'}
+          {loading ? 'Đang phân tích…' : 'Xem gợi ý nghề'}
         </button>
       )}
 

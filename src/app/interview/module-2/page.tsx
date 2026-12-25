@@ -122,7 +122,7 @@ export default function InterviewModuleTwoPage() {
 
         if (!res.ok) {
           if (res.status === 403) {
-            router.push("/pricing?reason=quota");
+            router.push(`/pricing?reason=${json?.error === "QUOTA_EXCEEDED" ? "quota" : "package"}`);
             return;
           }
           setError("Không tạo được phiên phỏng vấn. Hãy thử lại sau.");
@@ -157,15 +157,15 @@ export default function InterviewModuleTwoPage() {
   return (
     <div className="space-y-6">
       <InterviewPageHeader
-        eyebrow="Module 2"
-        title="Phỏng vấn Live theo lượt"
+        eyebrow="Luyện phỏng vấn"
+        title="Phỏng vấn thử với AI"
         description="AI đặt câu hỏi → bạn trả lời → AI tiếp tục theo ngữ cảnh."
       />
 
       <ModuleSwitcher />
 
       <div className="rounded-[22px] border border-emerald-100 bg-emerald-50/60 px-5 py-4 text-sm leading-6 text-emerald-900">
-        <span className="font-semibold">Khác Module 1: </span>
+        <span className="font-semibold">Khác Luyện từng câu: </span>
         Bạn không cần bấm gửi từng câu — cuộc phỏng vấn diễn ra liên tục theo từng lượt, gần với cảm giác phỏng vấn thật hơn.
       </div>
 

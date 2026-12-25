@@ -5,9 +5,9 @@ import { useEffect, useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 
 const moduleLabel: Record<string, string> = {
-  "module-1": "Module 1",
-  "module-2": "Module 2",
-  "module-3": "Module 3",
+  "module-1": "Luyện từng câu",
+  "module-2": "Phỏng vấn thử với AI",
+  "module-3": "Phỏng vấn như thật",
 };
 
 const moduleHref: Record<string, string> = {

@@ -23,7 +23,7 @@ export default function KnowdellLanding() {
           </p>
 
           <Link
-            href="/signup"
+            href="/signup?redirectedFrom=/knowdell"
             className="inline-flex items-center gap-2 rounded-full bg-yellow-600 px-6 py-3 text-white font-semibold hover:bg-yellow-700 transition"
           >
             Đăng nhập & bắt đầu

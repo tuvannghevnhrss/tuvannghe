@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createSupabaseRouteServerClient } from "@/lib/supabase/server";
-import { STATUS } from "@/lib/constants";
 
 export async function GET() {
   const supabase = await createSupabaseRouteServerClient();
@@ -9,16 +8,7 @@ export async function GET() {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 
-  /* A. đã TRẢ PHÍ holland? */
-  const { data: paidRow } = await supabase
-    .from("payments")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("product", "holland")
-    .eq("status", STATUS.PAID)
-    .maybeSingle();
-
-  /* B. đã có KẾT QUẢ holland? */
+  /* đã có KẾT QUẢ holland? */
   const { data: prof } = await supabase
     .from("career_profiles")
     .select("holland")
@@ -31,7 +21,7 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    paid: !!paidRow,
+    paid: true, // Holland miễn phí
     finished: !!code,
     code,
   });

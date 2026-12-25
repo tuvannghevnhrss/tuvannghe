@@ -1,13 +1,15 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CAREER_BUNDLE_PRODUCTS, type CareerBundleProduct } from "../src/lib/entitlements";
 import { normalizePath, policyFor, routePolicy, type RoutePolicy } from "../src/lib/routePolicy";
 
 const PUBLIC: RoutePolicy = { kind: "public" };
 const AUTH: RoutePolicy = { kind: "auth" };
 const ADMIN: RoutePolicy = { kind: "admin" };
 const API_AUTH: RoutePolicy = { kind: "api-auth" };
-const paid = (...products: ("holland" | "knowdell" | "mbti")[]): RoutePolicy => ({ kind: "paid", products });
+const paid = (...products: CareerBundleProduct[]): RoutePolicy => ({ kind: "paid", products });
+const BUNDLE = paid(...CAREER_BUNDLE_PRODUCTS);
 
 describe("routePolicy: bảng chính sách đã được duyệt", () => {
   it.each<[string, RoutePolicy]>([
@@ -16,15 +18,14 @@ describe("routePolicy: bảng chính sách đã được duyệt", () => {
     ["/blog", PUBLIC], ["/blog/mot-bai-viet", PUBLIC], ["/blog/a/b", PUBLIC], ["/phongtran", PUBLIC],
     ["/tuyendung", PUBLIC], ["/tuyendung/ten-tin", PUBLIC], ["/nhatuyendung", PUBLIC], ["/career", PUBLIC], ["/pricing", PUBLIC],
     ["/privacy", PUBLIC], ["/terms", PUBLIC], ["/refund", PUBLIC],
-    ["/mbti", PUBLIC], ["/mbti/thanks", PUBLIC], ["/holland", PUBLIC], ["/knowdell", PUBLIC],
+    ["/mbti", PUBLIC], ["/mbti/thanks", PUBLIC], ["/holland", PUBLIC], ["/holland/quiz", PUBLIC], ["/holland/result", PUBLIC], ["/knowdell", PUBLIC],
     ["/interview", PUBLIC], ["/interview/dashboard", PUBLIC], ["/interview/session/abc", PUBLIC], ["/interview/module-3/live", PUBLIC],
     // cần đăng nhập
     ["/account", AUTH], ["/profile", AUTH], ["/profile/focus", AUTH], ["/chat", AUTH], ["/payment", AUTH],
     ["/mbti/quiz", AUTH], ["/mbti/result", AUTH],
     ["/nhatuyendung/app", AUTH], ["/nhatuyendung/app/cai-dat", AUTH], ["/nhatuyendung/app/kho-ung-vien", AUTH],
     // trả phí
-    ["/holland/quiz", paid("holland", "knowdell")], ["/holland/result", paid("holland", "knowdell")], ["/holland/thanks", paid("holland")],
-    ["/knowdell/quiz", paid("knowdell")], ["/knowdell/skills", paid("knowdell")], ["/knowdell/interests", paid("knowdell")], ["/knowdell/thanks", paid("knowdell")],
+    ["/knowdell/quiz", BUNDLE], ["/knowdell/skills", BUNDLE], ["/knowdell/interests", BUNDLE], ["/knowdell/thanks", BUNDLE],
     // quản trị
     ["/admin", ADMIN], ["/admin/users", ADMIN], ["/admin/users/abc", ADMIN], ["/admin/questions/knowdell/skills", ADMIN], ["/tuyendung/admin", ADMIN],
     // API
@@ -49,7 +50,7 @@ describe("routePolicy: cách khớp đường dẫn", () => {
   it("bỏ dấu / thừa ở cuối và dấu / lặp", () => {
     expect(routePolicy("/admin/")).toEqual(ADMIN);
     expect(routePolicy("/admin///users//")).toEqual(ADMIN);
-    expect(routePolicy("/knowdell/skills/")).toEqual(paid("knowdell"));
+    expect(routePolicy("/knowdell/skills/")).toEqual(BUNDLE);
     expect(routePolicy("/blog/a/b/")).toEqual(PUBLIC);
     expect(normalizePath("/Admin//Users/")).toBe("/admin/users");
     expect(normalizePath("")).toBe("/");
@@ -57,9 +58,9 @@ describe("routePolicy: cách khớp đường dẫn", () => {
 
   it("không phân biệt chữ hoa/thường: bảo vệ rộng hơn, không bao giờ hẹp hơn", () => {
     expect(routePolicy("/ADMIN")).toEqual(ADMIN);
-    expect(routePolicy("/Knowdell/Skills")).toEqual(paid("knowdell"));
+    expect(routePolicy("/Knowdell/Skills")).toEqual(BUNDLE);
     expect(routePolicy("/API/Chat")).toEqual(API_AUTH);
-    expect(routePolicy("/Holland/Quiz")).toEqual(paid("holland", "knowdell"));
+    expect(routePolicy("/Holland/Quiz")).toEqual(PUBLIC);
   });
 
   it("luật cụ thể thắng luật chung", () => {

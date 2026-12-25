@@ -118,15 +118,15 @@ export default function InterviewModuleThreePage() {
   return (
     <div className="space-y-6">
       <InterviewPageHeader
-        eyebrow="Module 3"
-        title="Mô phỏng phỏng vấn thực tế"
+        eyebrow="Luyện phỏng vấn"
+        title="Phỏng vấn như thật"
         description="AI đóng vai người phỏng vấn. Cuộc trò chuyện diễn ra tự nhiên và có thể bị ngắt lời."
       />
 
       <ModuleSwitcher />
 
       <div className="rounded-[22px] border border-emerald-100 bg-emerald-50/60 px-5 py-4 text-sm leading-6 text-emerald-900">
-        <span className="font-semibold">Khác Module 2: </span>
+        <span className="font-semibold">Khác Phỏng vấn thử với AI: </span>
         Hội thoại liên tục, không cần chờ tới lượt — bạn có thể ngắt lời AI bất kỳ lúc nào, mô phỏng sát nhất với một buổi phỏng vấn thực tế.
       </div>
 
@@ -355,7 +355,7 @@ export default function InterviewModuleThreePage() {
 
           <div className="rounded-[22px] border border-slate-100 bg-slate-50 px-4 py-4 text-xs leading-6 text-slate-500">
             <p className="font-semibold text-slate-700">
-              Khác với Module 2 như thế nào?
+              Khác với Phỏng vấn thử với AI như thế nào?
             </p>
             <ul className="mt-2 list-disc space-y-1 pl-4">
               <li>Hội thoại liên tục — không cần nhấn nút sau mỗi câu</li>

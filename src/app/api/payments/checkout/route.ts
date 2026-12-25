@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { randomBytes } from "crypto";
-import { PRICES, STATUS } from "@/lib/constants";
+import { PRICES, STATUS, type ServiceKey } from "@/lib/constants";
+import { hasCareerBundle } from "@/lib/entitlements";
+import { amountDue } from "@/lib/pricing";
 import { isFeatureEnabled } from "@/lib/settings/flags";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-
-const PRICE = PRICES;
 
 const ORDER_CODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 const ORDER_CODE_LENGTH = 8;
@@ -46,39 +46,32 @@ export async function POST(req: Request) {
 
   const { product: rawProd, coupon: rawCode } = await req.json();
   const product = String(rawProd ?? "").toLowerCase().trim();
+  if (!Object.hasOwn(PRICES, product)) {
+    return NextResponse.json({ error: "Invalid product" }, { status: 400 });
+  }
 
+  // Holland miễn phí, không cần tạo giao dịch
+  if (product === "holland") return NextResponse.json({ free: true });
+
+  // MBTI miễn phí, không cần tạo giao dịch
   if (product === "mbti") {
-    await supabase.from("payments").upsert(
-      {
-        user_id: user.id,
-        product: "mbti",
-        amount: 0,
-        amount_due: 0,
-        discount: 0,
-        status: STATUS.PAID,
-      },
-      { onConflict: "user_id,product" }
-    );
     return NextResponse.json({ free: true });
   }
 
   const { data: paidBefore } = await supabase
     .from("payments")
-    .select("product")
+    .select("product, paid_at, created_at")
     .eq("user_id", user.id)
     .eq("status", STATUS.PAID);
 
-  const has = (item: string) => (paidBefore ?? []).some((row) => row.product === item);
+  const paidRows = paidBefore ?? [];
 
-  let amount_due = PRICE[product as keyof typeof PRICE] ?? 0;
-
-  if (product === "knowdell") {
-    amount_due = has("holland") ? PRICE.knowdell : PRICE.combo;
-  }
-
-  if (product === "holland" && has("knowdell")) {
+  // Đã có quyền dùng trọn bộ (mua riêng hoặc qua gói phỏng vấn) thì không thu thêm
+  if (product === "knowdell" && hasCareerBundle(paidRows.map((row) => row.product))) {
     return NextResponse.json({ free: true });
   }
+
+  const amount_due = amountDue(product as ServiceKey, paidRows);
 
   let discount = 0;
   let promo_code: string | null = null;
@@ -106,8 +99,12 @@ export async function POST(req: Request) {
 
   const amount = Math.max(0, amount_due - discount);
 
+  // Người dùng chỉ có quyền đọc bảng payments. Mọi lệnh ghi đi qua service-role,
+  // với user_id lấy từ phiên đã xác thực và số tiền do server tính.
+  const admin = createSupabaseAdminClient();
+
   if (amount === 0) {
-    await supabase.from("payments").insert({
+    const { error: freeError } = await admin.from("payments").insert({
       user_id: user.id,
       product,
       amount,
@@ -116,25 +113,18 @@ export async function POST(req: Request) {
       status: STATUS.PAID,
       promo_code,
     });
-
-    if (product === "knowdell" && !has("holland")) {
-      await supabase.from("payments").insert({
-        user_id: user.id,
-        product: "holland",
-        amount: 0,
-        amount_due: PRICE.holland,
-        discount: PRICE.holland,
-        status: STATUS.PAID,
-        promo_code: "COMBO",
-      });
+    if (freeError) {
+      console.error("Checkout free insert error ➜", freeError);
+      return NextResponse.json({ error: "INTERNAL_SERVER_ERROR" }, { status: 500 });
     }
+
     return NextResponse.json({ free: true });
   }
 
   const order_code = generateOrderCode();
   const qr_desc = `SEVQR ${order_code}`;
 
-  const { data: inserted, error: insertError } = await supabase
+  const { data: inserted, error: insertError } = await admin
     .from("payments")
     .insert({
       user_id: user.id,

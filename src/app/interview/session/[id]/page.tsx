@@ -712,7 +712,7 @@ export default function InterviewSessionDetailPage() {
   return (
     <div className="space-y-6">
       <InterviewPageHeader
-        eyebrow="Module 1 · Session"
+        eyebrow="Luyện từng câu"
         title={`Buổi ghi âm • ${selectedRole}`}
         description="Ghi âm, chọn bản tốt nhất rồi phân tích."
       />

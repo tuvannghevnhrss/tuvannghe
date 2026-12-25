@@ -1,12 +1,7 @@
-/* --------------------------------------------------------------------------
-   src/components/PlanTab.tsx   –  Tab 4 · Kế hoạch
-   Gating: đọc duy nhất từ /api/profile/summary
-   - Knowdell: cần có knowdell_summary
-   - Holland: ưu tiên các khóa phổ biến; fallback = hasKnowdell
--------------------------------------------------------------------------- */
 "use client"
 
-import { useEffect, useState, useTransition } from "react"
+import { useState, useTransition } from "react"
+import Link from "next/link"
 import GanttMini, { Action } from "@/components/GanttMini"
 
 type SortKey = "what" | "who" | "deadline" | "status"
@@ -17,42 +12,7 @@ export default function PlanTab({ actions }: { actions: Action[] }) {
   const [sort, setSort]  = useState<SortKey>("deadline")
   const [dir, setDir]    = useState<1 | -1>(1)
   const [pending, start] = useTransition()
-
-  /* ----------------------------- GATING --------------------------------- */
-  const [ok, setOk] = useState<boolean | null>(null)
-
-  useEffect(() => {
-    let alive = true
-    ;(async () => {
-      try {
-        const res = await fetch("/api/profile/summary", {
-          cache: "no-store",
-          credentials: "include",
-        })
-        if (!res.ok) throw new Error("bad response")
-        const json = await res.json()
-        const p = json?.profile ?? json ?? {}
-
-        // Knowdell: phải có
-        const hasKnowdell =
-          typeof p?.knowdell_summary === "string" &&
-          p.knowdell_summary.trim().length > 0
-
-        // Holland: lấy từ các key phổ biến; nếu không bắt được → fallback theo OptionTab (đã có Knowdell summary thì coi như đã đủ điều kiện)
-        const hasHolland =
-          (typeof p?.holland_code === "string" && p.holland_code.trim().length > 0) ||
-          (typeof p?.holland_summary === "string" && p.holland_summary.trim().length > 0) ||
-          (typeof p?.holland?.letters === "string" && p.holland.letters.trim().length > 0) ||
-          Array.isArray(p?.holland_scores) || // có field ⇒ đã chạy Holland
-          hasKnowdell // fallback an toàn cho case summary không expose Holland
-
-        if (alive) setOk(Boolean(hasKnowdell && hasHolland))
-      } catch {
-        if (alive) setOk(false)
-      }
-    })()
-    return () => { alive = false }
-  }, [])
+  const [error, setError] = useState("")
 
   /* ------------------------ helper: format date ------------------------- */
   const fmt = (d: string | Date) =>
@@ -98,7 +58,7 @@ export default function PlanTab({ actions }: { actions: Action[] }) {
     const what = (fd.get("what") as string)?.trim()
     const who = (fd.get("who") as string)?.trim()
     const deadline = fd.get("deadline") as string
-    if (!what || !who || !deadline) return
+    if (!what || !deadline) return
 
     start(async () => {
       try {
@@ -108,51 +68,47 @@ export default function PlanTab({ actions }: { actions: Action[] }) {
           body: JSON.stringify({ what, who, deadline }),
         })
         if (!res.ok) throw 0
+        const { id } = await res.json()
 
         setActs((prev) => [
           ...prev,
-          { id: crypto.randomUUID(), what, who, deadline, done: false },
+          { id, what, who, deadline, done: false },
         ])
 
         form.reset()
         form.querySelector<HTMLInputElement>('[name="what"]')?.focus()
+        setError("")
       } catch (err) {
         console.error(err)
+        setError("Chưa thêm được việc này. Bạn thử lại sau ít phút nhé.")
       }
     })
   }
 
   /* ------------------------------- UI ----------------------------------- */
-  if (ok === null) {
-    return <p className="rounded border bg-gray-50 p-4 text-center">Đang kiểm tra điều kiện…</p>
-  }
-  if (!ok) {
-    return (
-      <p className="rounded border bg-yellow-50 p-4 text-center">
-        Hoàn tất <b>Holland</b> và <b>Knowdell</b> trước khi lập <b>Kế hoạch</b>.
-      </p>
-    )
-  }
-
   return (
     <div className="space-y-8">
-      <p className="text-orange-600 font-semibold text-lg text-center">
-        Sau khi xác định được mục tiêu, hãy chia nhỏ ra từng việc nhỏ và hoàn thành
-      </p>
+      {!acts.length && (
+        <p className="rounded-xl bg-brand-green-soft p-4">
+          Chọn một nghề trong <Link href="/profile?step=compare" className="font-semibold underline underline-offset-4">bảng so sánh</Link> để
+          tạo sẵn bốn việc cho 30 ngày, hoặc tự thêm việc bên dưới.
+        </p>
+      )}
 
       {/* Quick-add form --------------------------------------------------- */}
       <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-3">
-        <input name="what" placeholder="Việc cần làm để đạt được mục tiêu" className="min-w-[160px] flex-1 rounded border p-2" />
-        <input name="who"  placeholder="Phần thưởng nếu bạn đạt được?"        className="min-w-[140px] flex-1 rounded border p-2" />
-        <input name="deadline" type="date" lang="vi" className="rounded border p-2" />
+        <input name="what" aria-label="Việc cần làm" placeholder="Việc cần làm" className="min-w-[160px] flex-1 rounded border p-2" />
+        <input name="who"  aria-label="Phần thưởng" placeholder="Phần thưởng (không bắt buộc)" className="min-w-[140px] flex-1 rounded border p-2" />
+        <input name="deadline" aria-label="Hạn" type="date" lang="vi" className="rounded border p-2" />
         <button
           type="submit"
           disabled={pending}
-          className="rounded bg-indigo-600 px-5 py-2 text-white hover:bg-indigo-700 disabled:opacity-50"
+          className="rounded bg-brand-green px-5 py-2 font-bold text-white hover:bg-brand-green-dark disabled:opacity-50"
         >
           {pending ? "Đang lưu…" : "Thêm"}
         </button>
       </form>
+      {error && <p role="alert" className="font-semibold text-red-700">{error}</p>}
 
       {/* Tasks table ------------------------------------------------------ */}
       <div className="overflow-x-auto">
@@ -161,7 +117,7 @@ export default function PlanTab({ actions }: { actions: Action[] }) {
             <tr className="whitespace-nowrap">
               <Th label="Việc cần làm" sortKey="what" />
               <Th label="Phần thưởng"  sortKey="who" />
-              <Th label="Deadline"     sortKey="deadline" />
+              <Th label="Hạn" sortKey="deadline" />
               <Th label="Trạng thái"   sortKey="status" />
             </tr>
           </thead>
@@ -173,7 +129,7 @@ export default function PlanTab({ actions }: { actions: Action[] }) {
                   <td className="p-2 text-center">{a.who}</td>
                   <td className="p-2 text-center">{fmt(a.deadline)}</td>
                   <td className="p-2 text-center">
-                    <input type="checkbox" checked={a.done} onChange={() => toggleDone(a.id, a.done)} />
+                    <input type="checkbox" aria-label={`Đã xong: ${a.what}`} className="h-5 w-5" checked={a.done} onChange={() => toggleDone(a.id, a.done)} />
                   </td>
                 </tr>
               ))
@@ -188,7 +144,6 @@ export default function PlanTab({ actions }: { actions: Action[] }) {
 
       {/* Progress chart --------------------------------------------------- */}
       <section>
-        <h3 className="mb-2 font-semibold">Lược đồ tiến độ</h3>
         <GanttMini actions={acts} />
       </section>
     </div>

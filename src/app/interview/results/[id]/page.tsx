@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import InterviewPageHeader from "@/components/interview/InterviewPageHeader";
+import { btn, Ticks } from "@/components/site/ui";
+import { pickFocus } from "@/lib/interview/review";
 import { readLocalInterviewResult } from "@/lib/interview/storage";
 import type { InterviewResultPayload } from "@/lib/interview/types";
 
 const moduleLabel: Record<string, string> = {
-  "module-1": "Module 1",
-  "module-2": "Module 2",
-  "module-3": "Module 3",
+  "module-1": "Luyện từng câu",
+  "module-2": "Phỏng vấn thử với AI",
+  "module-3": "Phỏng vấn như thật",
 };
 
 const nextModule: Record<string, { href: string; id: string }> = {
@@ -29,6 +30,14 @@ export default function InterviewResultPage() {
     setState("loading");
 
     (async () => {
+      // Buổi luyện thử chỉ có trên trình duyệt này; hỏi server sẽ bị đòi đăng nhập.
+      const trialResult = params.id.startsWith("local-") ? readLocalInterviewResult(params.id) : null;
+      if (trialResult) {
+        setResult(trialResult);
+        setState("ready");
+        return;
+      }
+
       // Nguồn chính LUÔN là dữ liệu thật từ server. localStorage chỉ dùng cho
       // kết quả tạo ở chế độ local (khi DB lỗi lúc phân tích) — thử SAU CÙNG,
       // không bao giờ thay thế dữ liệu thật.
@@ -125,119 +134,112 @@ export default function InterviewResultPage() {
 
   const next = nextModule[result.moduleId];
 
+  const focus = pickFocus(result.answers);
+  const others = (result.answers ?? []).filter((item) => item !== focus);
+  const mainFix = focus?.weaknesses[0] ?? result.weaknesses[0] ?? result.suggestions[0];
+  const strengths = focus?.strengths.length ? focus.strengths : result.strengths;
+
   return (
-    <div className="space-y-6">
-      <InterviewPageHeader
-        eyebrow="Kết quả phỏng vấn"
-        title={`${result.role} · ${result.level}`}
-        description="Bạn đã hoàn thành buổi luyện này. Dưới đây là đánh giá chi tiết từ AI."
-      />
+    <div className="overflow-hidden rounded-2xl border border-line bg-white text-ink">
+      <div className="px-5 py-8 sm:px-10 sm:py-11">
+        <p className="text-muted">
+          {result.role}, {result.level}
+        </p>
+        <h1 className="mt-2 text-balance text-[28px] font-extrabold leading-tight tracking-tight sm:text-[40px]">
+          {mainFix ? "Sửa một điều này trước" : "Bạn đã xong buổi luyện"}
+        </h1>
+        {mainFix && <p className="mt-3 max-w-[680px] text-lg">{mainFix}</p>}
 
-      {/* Điểm tổng — nổi bật nhất */}
-      <section className="rounded-[28px] border border-emerald-200 bg-white/90 p-6 text-center shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-        <p className="text-sm font-semibold uppercase tracking-widest text-emerald-600">Điểm tổng</p>
-        <p className="mt-2 text-6xl font-bold text-slate-950">{result.overallScore}</p>
-        <p className="mt-1 text-sm text-slate-400">/ 100</p>
-      </section>
-
-      {/* 3 điểm thành phần — thứ cấp */}
-      <section className="grid gap-4 sm:grid-cols-3">
-        {[
-          { label: "Giao tiếp", value: result.communicationScore },
-          { label: "Nội dung", value: result.contentScore },
-          { label: "Sự tự tin", value: result.confidenceScore },
-        ].map((item) => (
-          <article key={item.label} className="rounded-[22px] border border-white/70 bg-white/85 p-4 text-center shadow-sm">
-            <p className="text-sm text-slate-500">{item.label}</p>
-            <p className="mt-2 text-2xl font-semibold text-slate-950">{item.value}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="grid gap-6 xl:grid-cols-2">
-        <article className="rounded-[28px] border border-white/70 bg-white/85 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-          <h2 className="text-lg font-semibold text-slate-950">Điểm mạnh</h2>
-          <div className="mt-4 space-y-2">
-            {result.strengths.length ? (
-              result.strengths.map((item) => (
-                <div key={item} className="rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-                  {item}
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-slate-400">Chưa có dữ liệu.</p>
-            )}
-          </div>
-        </article>
-
-        <article className="rounded-[28px] border border-white/70 bg-white/85 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-          <h2 className="text-lg font-semibold text-slate-950">Cần cải thiện</h2>
-          <div className="mt-4 space-y-2">
-            {result.weaknesses.length ? (
-              result.weaknesses.map((item) => (
-                <div key={item} className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                  {item}
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-slate-400">Chưa có dữ liệu.</p>
-            )}
-          </div>
-        </article>
-      </section>
-
-      {result.suggestions.length > 0 && (
-        <section className="rounded-[28px] border border-white/70 bg-white/85 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-          <h2 className="text-lg font-semibold text-slate-950">Gợi ý hành động</h2>
-          <div className="mt-4 space-y-2">
-            {result.suggestions.map((item) => (
-              <div key={item} className="flex gap-2 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-                <span className="flex-shrink-0 text-emerald-500">•</span>
-                <span>{item}</span>
+        {focus && (
+          <section className="mt-9">
+            <h2 className="text-xl font-bold">Câu cần luyện lại nhất</h2>
+            <p className="mb-5 mt-1">“{focus.question}”</p>
+            <div className="grid gap-5 lg:grid-cols-2">
+              <div>
+                <p className="mb-2 font-bold">Bạn đã nói</p>
+                <blockquote className="whitespace-pre-line rounded-xl bg-[#f1f3f1] px-4 py-3.5">“{focus.transcript}”</blockquote>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+              <div>
+                <p className="mb-2 font-bold">{focus.improvedAnswer ? "Thử nói lại" : "Cách sửa"}</p>
+                {focus.improvedAnswer ? (
+                  <>
+                    <blockquote className="whitespace-pre-line rounded-xl bg-brand-green-soft px-4 py-3.5">“{focus.improvedAnswer}”</blockquote>
+                    <p className="mt-2.5 text-[15px] text-muted">Hãy thay phần trong ngoặc vuông bằng chi tiết thật của bạn.</p>
+                  </>
+                ) : (
+                  <div className="rounded-xl bg-brand-green-soft px-4 py-3.5">
+                    <Ticks items={focus.tips} />
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
-      {/* Transcript — thông tin phụ, đặt cuối, ít nổi bật nhất */}
-      {result.transcriptPreview && (
-        <details className="rounded-[28px] border border-white/70 bg-white/85 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-600">
-            Xem nội dung ghi âm (transcript)
-          </summary>
-          <pre className="mt-4 whitespace-pre-wrap rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm leading-7 text-slate-700">
-            {result.transcriptPreview}
-          </pre>
-        </details>
-      )}
-
-      {/* CTA bắt buộc — không để Results là dead end */}
-      <section className="rounded-[28px] border border-slate-200 bg-slate-950 p-6 text-white">
-        <p className="text-sm font-semibold text-slate-300">Bạn muốn làm gì tiếp theo?</p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Link
-            href={`/interview/${result.moduleId}`}
-            className="rounded-2xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600"
-          >
-            Luyện lại {moduleLabel[result.moduleId]}
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Link href={`/interview/${result.moduleId}`} className={btn.navy}>
+            Luyện thêm một buổi
           </Link>
           {next && (
-            <Link
-              href={next.href}
-              className="rounded-2xl border border-white/30 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
-            >
-              Thử {moduleLabel[next.id]}
+            <Link href={next.href} className={btn.outline}>
+              {moduleLabel[next.id]}
             </Link>
           )}
-          <Link
-            href="/interview/dashboard"
-            className="rounded-2xl border border-white/30 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
-          >
-            Xem tiến độ
-          </Link>
         </div>
-      </section>
+      </div>
+
+      <div className="grid gap-9 bg-brand-navy-soft px-5 py-8 sm:px-10 sm:py-10 lg:grid-cols-2">
+        <section>
+          <h2 className="mb-3 text-xl font-bold">Bạn đang làm tốt</h2>
+          {strengths.length ? <Ticks items={strengths} /> : <p>Chưa có nhận xét cho phần này.</p>}
+        </section>
+        <section>
+          {others.length > 0 ? (
+            <>
+              <h2 className="mb-3 text-xl font-bold">Các câu khác</h2>
+              <ul className="space-y-3">
+                {others.map((item, index) => (
+                  <li key={index}>
+                    <p>{item.question}</p>
+                    <p className="font-bold">{item.weaknesses[0] ?? "Chưa có góp ý"}</p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            result.suggestions.length > 0 && (
+              <>
+                <h2 className="mb-3 text-xl font-bold">Gợi ý luyện tiếp</h2>
+                <Ticks items={result.suggestions} />
+              </>
+            )
+          )}
+        </section>
+      </div>
+
+      <details className="px-5 py-6 sm:px-10">
+        <summary className="cursor-pointer font-bold text-brand-navy">Xem điểm chi tiết và bản ghi lời nói</summary>
+        <dl className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {[
+            { label: "Điểm chung", value: result.overallScore },
+            { label: "Giao tiếp", value: result.communicationScore },
+            { label: "Nội dung", value: result.contentScore },
+            { label: "Sự tự tin", value: result.confidenceScore },
+          ].map((item) => (
+            <div key={item.label}>
+              <dt className="text-muted">{item.label}</dt>
+              <dd className="text-2xl font-extrabold">{item.value}/100</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-[15px] text-muted">Điểm do AI ước lượng, dùng để so sánh các buổi luyện của chính bạn.</p>
+        {result.transcriptPreview && (
+          <p className="mt-5 whitespace-pre-wrap rounded-xl bg-[#f1f3f1] p-4">{result.transcriptPreview}</p>
+        )}
+        <Link href="/interview/dashboard" className="mt-5 inline-block font-semibold text-brand-navy underline underline-offset-4">
+          Xem tiến độ của tôi
+        </Link>
+      </details>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { moduleIdFromDb } from "@/app/api/interview/_lib/access";
 import { NextResponse } from "next/server";
 import { requireInterviewUser } from "../_lib/auth";
 import { createInterviewSupabaseClient } from "../_lib/supabase";
@@ -30,7 +31,7 @@ export async function GET() {
     return NextResponse.json(
       (data ?? []).map((item: any) => ({
         id: item.id,
-        moduleId: `module-${item.module_type}`,
+        moduleId: moduleIdFromDb(item.module_type),
         role: item.interview_roles?.name ?? "Chưa xác định",
         level: item.interview_experience_levels?.name ?? "Chưa xác định",
         score: Number(item.interview_session_feedback?.[0]?.overall_score ?? 0),

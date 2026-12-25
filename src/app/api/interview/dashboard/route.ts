@@ -1,3 +1,4 @@
+import { moduleIdFromDb } from "@/app/api/interview/_lib/access";
 import { NextResponse } from "next/server";
 import { requireInterviewUser } from "../_lib/auth";
 import { createInterviewSupabaseClient } from "../_lib/supabase";
@@ -94,7 +95,7 @@ export async function GET() {
       return {
         id: session.id,
         title: roleName || "Buổi phỏng vấn",
-        moduleId: `module-${session.module_type}`,
+        moduleId: moduleIdFromDb(session.module_type),
         role: roleName || "Chưa xác định",
         level: levelName || "Chưa xác định",
         score: Number(feedback?.overall_score ?? 0),

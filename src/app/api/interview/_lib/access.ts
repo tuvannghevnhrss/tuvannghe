@@ -65,14 +65,28 @@ export async function getInterviewAccess(userId: string): Promise<AccessInfo> {
   return { package: bestPackageId, packageName: packageMeta?.name ?? null, limits, used, remaining };
 }
 
-/** Trả về true nếu user còn lượt dùng cho module này */
-export async function canUseModule(
-  userId: string,
-  moduleKey: "module1" | "module2" | "module3"
-): Promise<boolean> {
+type ModuleKey = "module1" | "module2" | "module3";
+
+/** "no_package": chưa mua gói, hoặc gói không gồm cách luyện này. "no_quota": gói có nhưng đã dùng hết lượt. */
+export async function checkModule(userId: string, moduleKey: ModuleKey): Promise<"ok" | "no_package" | "no_quota"> {
   const access = await getInterviewAccess(userId);
   const rem = access.remaining[moduleKey];
-  return rem === null /* unlimited */ || rem > 0;
+  if (rem === null /* unlimited */ || rem > 0) return "ok";
+  return access.limits[moduleKey] === 0 ? "no_package" : "no_quota";
+}
+
+/** Phản hồi 403 khi không dùng được cách luyện; trang giá dựa vào `error` để giải thích đúng lý do. */
+export function moduleDenied(reason: "no_package" | "no_quota", moduleName: string): Response {
+  return reason === "no_package"
+    ? Response.json({ error: "PACKAGE_REQUIRED", message: `${moduleName} cần có gói phù hợp.` }, { status: 403 })
+    : Response.json({ error: "QUOTA_EXCEEDED", message: `Bạn đã dùng hết lượt ${moduleName}.` }, { status: 403 });
+}
+
+/** Mã module trên giao diện ("module-1"…"module-3") từ `module_type` trong DB. */
+export function moduleIdFromDb(moduleType: number | null | undefined): string {
+  if (moduleType === DB_MODULE_TYPE.module2) return "module-2";
+  if (moduleType === DB_MODULE_TYPE.module3) return "module-3";
+  return "module-1";
 }
 
 export { DB_MODULE_TYPE };

@@ -593,7 +593,7 @@ export default function LiveInterviewRoomPage() {
           <div className="flex items-center gap-3">
             <SignalIcon className="h-5 w-5 text-emerald-600" />
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-500">Module 2 · Live</p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-500">Phỏng vấn thử với AI</p>
               <p className="text-base font-semibold text-slate-900">
                 {meta?.roleName ?? "Phỏng vấn AI"}
                 {meta?.experienceLevelName && (

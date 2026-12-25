@@ -18,13 +18,13 @@ export default function MbtiLanding() {
             Khám phá tính cách MBTI của bạn
           </h1>
           <p className="max-w-xl mb-8 text-lg text-gray-600">
-            60 câu hỏi • 2 phút • Báo cáo cá nhân hoá hoàn toàn
+            60 câu hỏi về cách bạn suy nghĩ và làm việc
             <br />
             <span className="font-medium">Miễn phí</span> – bắt đầu ngay!
           </p>
 
           <Link
-            href="/signup"
+            href={`/signup?redirectedFrom=${encodeURIComponent("/mbti/quiz?start=1")}`}
             className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-6 py-3 text-white font-semibold hover:bg-indigo-700 transition"
           >
             Đăng nhập & bắt đầu

@@ -54,4 +54,17 @@ export type InterviewResultPayload = {
   weaknesses: string[];
   suggestions: string[];
   transcriptPreview: string;
+  /** Góp ý theo từng câu; kết quả lưu trước đây có thể không có. */
+  answers?: InterviewAnswerReview[];
+};
+
+export type InterviewAnswerReview = {
+  question: string;
+  transcript: string;
+  score: number | null;
+  strengths: string[];
+  weaknesses: string[];
+  tips: string[];
+  /** Gợi ý nói lại, viết từ chính câu trả lời của người dùng. */
+  improvedAnswer: string | null;
 };

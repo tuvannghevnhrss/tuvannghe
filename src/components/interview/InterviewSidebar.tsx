@@ -123,9 +123,9 @@ function PackageWidget({ collapsed }: { collapsed: boolean }) {
       </div>
 
       <div className="space-y-2.5">
-        <UsageBar label="Module 1" used={info.used.module1} limit={info.limits.module1} remaining={info.remaining.module1} />
-        <UsageBar label="Module 2" used={info.used.module2} limit={info.limits.module2} remaining={info.remaining.module2} />
-        <UsageBar label="Module 3" used={info.used.module3} limit={info.limits.module3} remaining={info.remaining.module3} />
+        <UsageBar label="Luyện từng câu" used={info.used.module1} limit={info.limits.module1} remaining={info.remaining.module1} />
+        <UsageBar label="Phỏng vấn thử với AI" used={info.used.module2} limit={info.limits.module2} remaining={info.remaining.module2} />
+        <UsageBar label="Phỏng vấn như thật" used={info.used.module3} limit={info.limits.module3} remaining={info.remaining.module3} />
       </div>
 
       {!info.package && (

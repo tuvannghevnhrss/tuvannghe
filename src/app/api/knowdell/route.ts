@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseRouteServerClient } from "@/lib/supabase/server";
-import { STATUS } from "@/lib/constants";
+import { userHasCareerBundle } from "@/lib/career/access";
 
 /* ---------- Kiểu payload ---------- */
 type Body = {
@@ -49,19 +49,8 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "Unauth" }, { status: 401 });
   const uid = user.id;
 
-  // Cùng điều kiện "đã trả phí Knowdell" đang dùng ở knowdell/quiz/page.tsx
-  // (qua GET /api/payments/status?product=knowdell) — không tạo logic
-  // payment thứ hai. Middleware chỉ chặn trang /knowdell, API ghi kết quả
-  // phải tự kiểm tra vì đây mới là nơi thật sự ghi dữ liệu.
-  const { data: paidRow } = await supabase
-    .from("payments")
-    .select("id")
-    .eq("user_id", uid)
-    .eq("product", "knowdell")
-    .eq("status", STATUS.PAID)
-    .maybeSingle();
-
-  if (!paidRow) {
+  // Middleware chỉ chặn trang, API ghi kết quả phải tự kiểm tra quyền dùng trọn bộ.
+  if (!(await userHasCareerBundle(supabase, uid))) {
     return NextResponse.json({ error: "PAYMENT_REQUIRED" }, { status: 403 });
   }
 
@@ -70,7 +59,7 @@ export async function POST(req: NextRequest) {
     .from("career_profiles")
     .select("knowdell")
     .eq("user_id", uid)
-    .single();
+    .maybeSingle();
   const prev = oldP?.knowdell ?? { values: [], skills: [], interests: [] };
 
   /* ── Giá trị cốt lõi ── */

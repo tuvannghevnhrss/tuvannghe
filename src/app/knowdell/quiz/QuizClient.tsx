@@ -2,28 +2,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import useSWR from "swr";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { SERVICE } from "@/lib/constants";
 
 const LIMIT   = 10;
-const PRODUCT = SERVICE.KNOWDELL;
 type Value = { value_key: string; vi: string };
-const fetcher = (url: string) => fetch(url).then(r => r.json());
 
 export default function KnowdellQuizPage() {
   const router   = useRouter();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-
-  /* 1. kiểm tra thanh toán */
-  const { data: pay, isLoading } = useSWR(
-    `/api/payments/status?product=${PRODUCT}`,
-    fetcher
-  );
-  useEffect(() => {
-    if (!isLoading && !pay?.paid) router.replace("/knowdell");
-  }, [isLoading, pay, router]);
 
   /* 2. lấy danh sách thẻ */
   const [list, setList] = useState<Value[]>([]);
@@ -49,8 +36,6 @@ export default function KnowdellQuizPage() {
     localStorage.setItem("kv_values", JSON.stringify(picked));
     router.push("/knowdell/skills");
   }
-
-  if (isLoading) return null;
 
   /* 4. render UI */
   return (

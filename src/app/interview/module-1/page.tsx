@@ -14,6 +14,7 @@ import {
 } from "@heroicons/react/24/outline";
 import InterviewPageHeader from "@/components/interview/InterviewPageHeader";
 import ModuleSwitcher from "@/components/interview/ModuleSwitcher";
+import { startPractice } from "@/lib/interview/startPractice";
 import {
   createClassicInterviewQuestions,
   fallbackDifficultyLevels,
@@ -129,65 +130,17 @@ export default function InterviewModuleOnePage() {
   const startSession = () => {
     setError(null);
     startTransition(async () => {
-      try {
-        const res = await fetch("/api/interview/session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            module_type: 1,
-            role_id: null,
-            difficulty_level_id: null,
-            experience_level_id: null,
-            language_code: languageCode,
-            job_title: "",
-            config: {
-              session_meta: {
-                roleId: canonicalRoleId,
-                difficultyLevelId: canonicalDifficultyId,
-                experienceLevelId: canonicalExperienceId,
-                roleName: selectedRole,
-                difficultyName: selectedDifficulty,
-                experienceLevelName: selectedExperience,
-              },
-              personalization: {},
-            },
-          }),
-        });
-
-        const json = await res.json();
-        if (!res.ok) {
-          if (json?.error === "QUOTA_EXCEEDED") {
-            router.push("/pricing?reason=quota");
-            return;
-          }
-          setError("Không tạo được session. Kiểm tra Supabase/OpenAI và thử lại.");
-          return;
-        }
-
-        if (json?.local_mode) {
-          setError("Đang chạy chế độ test local. Session này chưa lưu lên dashboard thật.");
-        }
-        if (typeof window !== "undefined" && json?.session_id) {
-          window.sessionStorage.setItem(
-            `interview:module1:session:${json.session_id}`,
-            JSON.stringify({
-              questionMode,
-              personalization: {},
-              languageCode,
-              roleName: selectedRole,
-              difficultyName: selectedDifficulty,
-              experienceLevelName: selectedExperience,
-              roleId,
-              difficultyLevelId,
-              experienceLevelId,
-            })
-          );
-        }
-        router.push(`/interview/session/${json.session_id}`);
-      } catch (startError) {
-        console.error(startError);
-        setError("Không tạo được session. Kiểm tra Supabase/OpenAI và thử lại.");
-      }
+      const result = await startPractice({
+        questionMode,
+        languageCode,
+        role: { id: Number(canonicalRoleId), name: selectedRole },
+        difficulty: { id: Number(canonicalDifficultyId), name: selectedDifficulty },
+        experience: { id: Number(canonicalExperienceId), name: selectedExperience },
+        selected: { roleId, difficultyLevelId, experienceLevelId },
+      });
+      if (result.ok) router.push(result.href);
+      else if (result.reason === "quota") router.push("/pricing?reason=quota");
+      else setError("Chưa mở được buổi luyện. Bạn thử lại sau ít phút nhé.");
     });
   };
 
@@ -201,8 +154,8 @@ export default function InterviewModuleOnePage() {
   return (
     <div className="space-y-6">
       <InterviewPageHeader
-        eyebrow="Module 1"
-        title="Luyện trả lời từng câu hỏi"
+        eyebrow="Luyện phỏng vấn"
+        title="Luyện từng câu"
         description="Ghi âm câu trả lời của bạn. AI sẽ phân tích nội dung, cách diễn đạt và đưa ra feedback."
       />
 

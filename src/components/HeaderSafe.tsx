@@ -18,12 +18,9 @@ import type { User } from "@supabase/supabase-js";
 
 const MENU = [
   { label: "Hướng nghiệp", href: "/career" },
-  { label: "Phỏng vấn AI", href: "/interview" },
+  { label: "Luyện phỏng vấn", href: "/interview" },
+  { label: "Tư vấn 1-1", href: "/phongtran" },
   { label: "Bảng giá", href: "/pricing" },
-  { label: "Blog", href: "/blog" },
-  { label: "Tuyển dụng", href: "/tuyendung" },
-  { label: "Nhà tuyển dụng", href: "/nhatuyendung" },
-  { label: "Liên hệ", href: "/phongtran" },
 ];
 
 const ACCOUNT_MENU_GROUPS = [
@@ -43,12 +40,12 @@ const ACCOUNT_MENU_GROUPS = [
     items: [
       {
         label: "Kết quả hướng nghiệp",
-        description: "MBTI · Holland · Knowdell",
+        description: "Holland · MBTI · Giá trị nghề nghiệp",
         href: "/profile?step=trait",
         icon: SparklesIcon,
       },
       {
-        label: "Tiến độ phỏng vấn AI",
+        label: "Tiến độ luyện phỏng vấn",
         description: "Lịch sử · điểm số · tiến bộ",
         href: "/interview/dashboard",
         icon: ChartBarSquareIcon,
@@ -104,19 +101,18 @@ export default function HeaderSafe() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:h-20 sm:px-6 lg:px-8">
         <Link href="/" className="flex flex-shrink-0 items-center gap-2 sm:gap-3">
           <Image src="/logo.png" alt="Logo" width={32} height={32} className="sm:h-10 sm:w-10" priority />
-          {/* ẩn chữ ở khoảng 1024–1279px để đủ chỗ cho thanh menu */}
-          <span className="whitespace-nowrap text-base font-semibold text-navText sm:text-lg lg:sr-only xl:not-sr-only">Tư vấn nghề nghiệp</span>
+          <span className="whitespace-nowrap text-base font-bold text-brand-green-dark sm:text-lg">Tư vấn nghề nghiệp</span>
         </Link>
 
-        <nav className="hidden flex-1 items-center justify-center gap-4 whitespace-nowrap lg:flex xl:gap-6">
+        <nav className="hidden flex-1 items-center justify-end gap-7 whitespace-nowrap pr-8 lg:flex">
           {MENU.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className={`text-sm transition xl:text-base ${
+              className={`border-b-2 py-1 text-base font-medium transition ${
                 isActive(pathname, item.href)
-                  ? "font-semibold text-slate-950"
-                  : "text-navText hover:text-blue-600"
+                  ? "border-brand-green text-brand-green"
+                  : "border-transparent text-ink hover:text-brand-green"
               }`}
             >
               {item.label}
@@ -187,9 +183,9 @@ export default function HeaderSafe() {
           ) : (
             <Link
               href={`/signup?redirectedFrom=${encodeURIComponent(pathname)}`}
-              className="hidden whitespace-nowrap rounded-full bg-brandYellow px-4 py-1.5 text-sm text-black transition hover:bg-yellow-500 sm:inline-block sm:text-base"
+              className="hidden whitespace-nowrap rounded-xl border-2 border-ink px-4 py-1.5 text-base font-semibold text-ink transition hover:bg-ink hover:text-white sm:inline-block"
             >
-              Đăng ký / Đăng nhập
+              Đăng nhập
             </Link>
           )}
 
@@ -212,7 +208,7 @@ export default function HeaderSafe() {
                   key={item.href}
                   href={item.href}
                   onClick={() => setMenuOpen(false)}
-                  className={`text-base transition hover:text-blue-600 ${
+                  className={`text-base transition hover:text-brand-green ${
                     isActive(pathname, item.href) ? "font-semibold text-slate-950" : "text-gray-800"
                   }`}
                 >
@@ -266,9 +262,9 @@ export default function HeaderSafe() {
                 <Link
                   href={`/signup?redirectedFrom=${encodeURIComponent(pathname)}`}
                   onClick={() => setMenuOpen(false)}
-                  className="block w-full rounded-full bg-brandYellow px-4 py-2 text-center text-black transition hover:bg-yellow-500"
+                  className="block w-full rounded-xl bg-brand-yellow px-4 py-3 text-center font-semibold text-ink"
                 >
-                  Đăng ký / Đăng nhập
+                  Đăng nhập
                 </Link>
               )}
             </div>

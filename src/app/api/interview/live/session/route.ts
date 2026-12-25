@@ -1,5 +1,6 @@
+import { MODULE_NAMES } from "@/lib/constants";
 import { requireInterviewUser } from "../../_lib/auth";
-import { canUseModule } from "../../_lib/access";
+import { checkModule, moduleDenied } from "../../_lib/access";
 import { createInterviewSupabaseClient } from "../../_lib/supabase";
 import { generateLiveQuestion, generateTTSAudio } from "../../_lib/ai";
 import { fallbackRoles, fallbackExperienceLevels, normalizeVietnameseInterviewLabel } from "../../_lib/data";
@@ -55,13 +56,8 @@ export async function POST(req: Request) {
 
   // ── Access control (only when authenticated) ─────────────────────────────
   if (userId) {
-    const allowed = await canUseModule(userId, "module2");
-    if (!allowed) {
-      return Response.json(
-        { error: "QUOTA_EXCEEDED", message: "Bạn đã dùng hết lượt Module 2. Nâng cấp gói để tiếp tục." },
-        { status: 403 }
-      );
-    }
+    const access = await checkModule(userId, "module2");
+    if (access !== "ok") return moduleDenied(access, MODULE_NAMES["module-2"]);
   }
 
   // ── Generate opener + TTS ────────────────────────────────────────────────

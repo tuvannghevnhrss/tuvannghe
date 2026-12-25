@@ -1,6 +1,7 @@
 import { createFallbackSessionId } from "../_lib/data";
 import { requireInterviewUser } from "../_lib/auth";
-import { canUseModule } from "../_lib/access";
+import { MODULE_NAMES } from "@/lib/constants";
+import { checkModule, moduleDenied } from "../_lib/access";
 import { createInterviewSupabaseClient } from "../_lib/supabase";
 
 export async function POST(req: Request) {
@@ -12,17 +13,31 @@ export async function POST(req: Request) {
   const config = body?.config ?? {};
   let userId: string | null = null;
 
+  // Trang luyện gửi id số trong session_meta (role_id để null vì DB dùng khóa khác),
+  // nên buổi luyện thử phải lấy id ở đây thì câu hỏi mới đúng ngành đã chọn.
+  const meta = config?.session_meta ?? {};
+  const trialSessionId = () =>
+    createFallbackSessionId(
+      Number(meta.roleId) || roleId,
+      Number(meta.difficultyLevelId) || difficultyLevelId,
+      Number(meta.experienceLevelId) || experienceLevelId
+    );
+
   try {
     const user = await requireInterviewUser();
     userId = user.id;
 
     /* ── Access control ─────────────────────────────────────────────────── */
-    const allowed = await canUseModule(userId, "module1");
-    if (!allowed) {
-      return Response.json(
-        { error: "QUOTA_EXCEEDED", message: "Bạn đã dùng hết lượt Module 1. Nâng cấp gói để tiếp tục." },
-        { status: 403 }
-      );
+    const access = await checkModule(userId, "module1");
+    if (access === "no_quota") return moduleDenied(access, MODULE_NAMES["module-1"]);
+    if (access === "no_package") {
+      // Chưa mua gói: vẫn luyện thử được như khách, kết quả chỉ lưu trên trình duyệt
+      return Response.json({
+        local_mode: true,
+        trial: true,
+        user_id: userId,
+        session_id: trialSessionId(),
+      });
     }
     const supabase = createInterviewSupabaseClient();
 
@@ -57,7 +72,7 @@ export async function POST(req: Request) {
     return Response.json({
       local_mode: true,
       user_id: userId,
-      session_id: createFallbackSessionId(roleId, difficultyLevelId, experienceLevelId),
+      session_id: trialSessionId(),
     });
   }
 }

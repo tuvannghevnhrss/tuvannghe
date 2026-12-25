@@ -1,50 +1,34 @@
-// src/app/holland/page.tsx
-/* Server-component: quyết định render Landing hay Intro cho Holland */
-export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Holland Test – Career Guidance",
-  description:
-    "Khám phá sở thích nghề nghiệp theo mô hình Holland (RIASEC) để định hướng công việc phù hợp.",
+import type { Metadata } from "next";
+import Link from "next/link";
+import { HollandSample } from "@/components/site/HollandBars";
+import { btn, Ticks, Wrap } from "@/components/site/ui";
+
+export const metadata: Metadata = {
+  title: "Trắc nghiệm Holland miễn phí | Tư vấn nghề nghiệp",
+  description: "Trả lời 54 câu về sở thích theo mô hình Holland (RIASEC), xem điểm cả 6 nhóm và nghề gợi ý. Không cần đăng ký.",
 };
 
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { STATUS } from "@/lib/constants";
-
-import HollandLanding from "./HollandLanding"; // trang landing (chưa login)
-import HollandIntro from "./HollandIntro";     // component UI (login rồi)
-
-export default async function HollandPage() {
-  // 1️⃣ Lấy session user
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  // 2️⃣ Nếu CHƯA login → show Landing
-  if (!user) {
-    return <HollandLanding />;
-  }
-
-  // 3️⃣ Kiểm tra xem user đã thanh toán Holland/Knowdell chưa
-  const { data: payments } = await supabase
-    .from("payments")
-    .select("product, status")
-    .eq("user_id", user.id)
-    .eq("status", STATUS.PAID);
-
-  const hasPaid = (payments ?? []).some(
-    (p) => p.product === "holland" || p.product === "knowdell"
+export default function HollandPage() {
+  return (
+    <div className="bg-white text-ink">
+      <Wrap className="grid items-center gap-9 py-11 md:grid-cols-2 md:gap-14 md:py-16">
+        <div>
+          <h1 className="text-balance text-[33px] font-extrabold leading-tight tracking-tight sm:text-[46px]">Trắc nghiệm sở thích nghề nghiệp Holland</h1>
+          <p className="mb-6 mt-4 text-lg text-muted">
+            Mô hình Holland xếp công việc vào 6 nhóm theo điều bạn thích làm. Bài này cho biết bạn nghiêng về nhóm nào để tìm hiểu trước.
+          </p>
+          <Ticks items={["Miễn phí, xem đủ điểm 6 nhóm và nghề gợi ý", "Không cần đăng ký, bài làm tự lưu khi bạn dừng giữa chừng", "Kết quả là gợi ý để tìm hiểu, không chọn nghề thay bạn"]} />
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/holland/quiz" className={`${btn.green} w-full sm:w-auto`}>
+              Bắt đầu 54 câu hỏi
+            </Link>
+            <Link href="/holland/result" className={`${btn.outline} w-full sm:w-auto`}>
+              Xem kết quả đã làm
+            </Link>
+          </div>
+        </div>
+        <HollandSample />
+      </Wrap>
+    </div>
   );
-
-  // 4️⃣ Kiểm tra xem user đã có kết quả Holland chưa
-  const { data: result } = await supabase
-    .from("holland_results")
-    .select("code")
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  const hasResult = !!result?.code;
-
-  // 5️⃣ Render Intro với 2 prop hasPaid, hasResult
-  return <HollandIntro hasPaid={hasPaid} hasResult={hasResult} />;
 }

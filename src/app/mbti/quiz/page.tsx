@@ -19,7 +19,7 @@ export default async function MbtiQuizPage({ searchParams }: Props) {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) redirect('/signup?redirectedFrom=/mbti')
+  if (!user) redirect(`/signup?redirectedFrom=${encodeURIComponent('/mbti/quiz?start=1')}`)
 
   /* 2 – nếu đã làm rồi thì về Intro (hoặc Result) */
   const { data: done } = await supabase

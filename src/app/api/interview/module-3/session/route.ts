@@ -1,5 +1,6 @@
+import { MODULE_NAMES } from "@/lib/constants";
 import { requireInterviewUser } from "../../_lib/auth";
-import { canUseModule, DB_MODULE_TYPE } from "../../_lib/access";
+import { checkModule, moduleDenied, DB_MODULE_TYPE } from "../../_lib/access";
 import { createInterviewSupabaseClient } from "../../_lib/supabase";
 
 const REALTIME_MODEL = "gpt-4o-realtime-preview-2024-12-17";
@@ -64,10 +65,8 @@ export async function POST(req: Request) {
     return Response.json({ error: "AUTH_REQUIRED" }, { status: 401 });
   }
 
-  const allowed = await canUseModule(userId, "module3");
-  if (!allowed) {
-    return Response.json({ error: "QUOTA_EXCEEDED", message: "Bạn đã dùng hết lượt Module 3. Nâng cấp gói để tiếp tục." }, { status: 403 });
-  }
+  const access = await checkModule(userId, "module3");
+  if (access !== "ok") return moduleDenied(access, MODULE_NAMES["module-3"]);
 
   const body = await req.json().catch(() => ({})) as Record<string, string>;
 

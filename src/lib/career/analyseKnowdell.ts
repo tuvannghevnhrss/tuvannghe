@@ -21,7 +21,7 @@ function buildPrompt(profile: any) {
   return `
 Bạn là chuyên gia tư vấn hướng nghiệp. Bạn cần phân tích và đề xuất nghề nghiệp phù hợp cho ứng viên dựa trên kết quả từ các đánh giá sau đây:
 
-Kết quả Holland (Điểm % mỗi nhóm): ${hollandStr}
+Kết quả Holland (điểm mỗi nhóm, tối đa 36): ${hollandStr}
 
 Danh sách Sở thích nghề nghiệp (Knowdell): ${interests}
 
@@ -45,10 +45,10 @@ Chứng chỉ: Những chứng chỉ chuyên môn, kỹ năng cần thiết.
 
 Hoạt động: Các hoạt động cụ thể nên tham gia để phát triển kỹ năng và trải nghiệm thực tế.
 
-3. Thu nhập bình quân gần nhất của 05 ngành nghề trên
-Liệt kê rõ mức thu nhập trung bình hàng tháng (VNĐ/tháng).
+3. Điều cần tự kiểm chứng trước khi quyết định
+Với mỗi ngành, nêu 2 câu hỏi ứng viên nên hỏi người đang làm nghề hoặc tra trên tin tuyển dụng (ví dụ mức lương khởi điểm, giờ làm, yêu cầu bằng cấp).
 
-Nguồn tham khảo (VietnamWorks hoặc TopCV) và thời gian cập nhật rõ ràng.
+Không tự đưa ra con số lương, số liệu thị trường hay nguồn trích dẫn, vì bạn không được cung cấp dữ liệu này.
 
 4. Tổng hợp và đánh giá chung
 Tóm tắt ngắn gọn thế mạnh chung của ứng viên.

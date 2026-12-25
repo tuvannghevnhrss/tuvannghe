@@ -12,3 +12,6 @@ const formatVND = (value: number): string => {
 };
 
 export default formatVND;
+
+/** 90000 → "90.000 đ" (dùng trên các trang giới thiệu và bảng giá) */
+export const dong = (value: number): string => `${value.toLocaleString("vi-VN")} đ`;

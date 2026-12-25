@@ -7,7 +7,7 @@ export default function ThankScreen() {
   const router = useRouter();
 
   useEffect(() => {
-    const t = setTimeout(() => router.replace('/knowdell/result'), 2500);
+    const t = setTimeout(() => router.replace('/profile?step=trait'), 2500);
     return () => clearTimeout(t);
   }, [router]);
 

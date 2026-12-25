@@ -2,23 +2,15 @@ import type { Metadata } from "next";
 import PricingOverview from "@/components/PricingOverview";
 
 export const metadata: Metadata = {
-  title: "Bảng giá Hướng nghiệp & Phỏng vấn AI | TuVanNghe",
-  description:
-    "Xem bảng giá rõ ràng cho các công cụ hướng nghiệp và gói luyện phỏng vấn AI. Chọn đúng nhu cầu để bắt đầu nhanh và nâng cấp khi cần.",
+  title: "Bảng giá | Tư vấn nghề nghiệp",
+  description: "Trắc nghiệm Holland miễn phí, trọn bộ hướng nghiệp 90.000 đ và các gói luyện phỏng vấn từ 89.000 đ.",
 };
 
-type Props = {
-  searchParams: Promise<{ reason?: string }>;
-};
+type Props = { searchParams: Promise<{ reason?: string; "nhu-cau"?: string }> };
 
 export default async function PricingPage({ searchParams }: Props) {
-  const { reason } = await searchParams;
-
-  return (
-    <div className="bg-[linear-gradient(180deg,#f8fafc_0%,#ffffff_18%,#f8fafc_100%)]">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-        <PricingOverview reason={reason} />
-      </div>
-    </div>
-  );
+  const { reason, "nhu-cau": need } = await searchParams;
+  // Người dùng bị chuyển tới đây từ khu luyện phỏng vấn thì mở đúng phần giá phỏng vấn
+  const tab = need === "phong-van" || reason ? "interview" : "career";
+  return <PricingOverview reason={reason} tab={tab} />;
 }

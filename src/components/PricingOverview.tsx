@@ -1,387 +1,182 @@
 import Link from "next/link";
-import {
-  CheckIcon,
-  ExclamationTriangleIcon,
-  SparklesIcon,
-} from "@heroicons/react/24/solid";
-import { INTERVIEW_PACKAGES, PRICES, type InterviewPackageMeta } from "@/lib/constants";
+import { btn, Faq, TextLink, Ticks, Wrap } from "@/components/site/ui";
+import { INTERVIEW_PACKAGES, MODULE_NAMES, PRICES } from "@/lib/constants";
+import { dong } from "@/lib/formatVND";
+import { UPGRADE_WINDOW_DAYS } from "@/lib/pricing";
 
-function formatVND(value: number) {
-  return value.toLocaleString("vi-VN") + " đ";
-}
+type Tab = "career" | "interview";
 
-const careerPlans = [
-  {
-    name: "MBTI",
-    price: PRICES.mbti,
-    href: "/mbti",
-    cta: "Bắt đầu miễn phí",
-    badge: "Miễn phí",
-    description: "Bài test đầu vào để hiểu tính cách và phong cách làm việc của bạn.",
-    features: [
-      "60 câu hỏi, hoàn thành nhanh",
-      "Kết quả dùng làm nền cho hồ sơ hướng nghiệp",
-      "Phù hợp để bắt đầu trước khi đi sâu hơn",
-    ],
-  },
-  {
-    name: "Holland",
-    price: PRICES.holland,
-    href: "/payment?product=holland",
-    cta: "Mua Holland",
-    badge: "Định hướng nghề",
-    description: "Khám phá nhóm nghề phù hợp theo mô hình RIASEC và sở thích nghề nghiệp.",
-    features: [
-      "54 câu hỏi Holland",
-      "Hiểu nhóm nghề phù hợp trước khi chọn ngành",
-      "Tự động mở nếu mua Knowdell combo",
-    ],
-  },
-  {
-    name: "Giá trị bản thân",
-    price: PRICES.knowdell,
-    href: "/payment?product=knowdell",
-    cta: "Mua Knowdell",
-    badge: "Đi sâu động lực",
-    description: "Xác định điều bạn coi trọng khi chọn nghề, môi trường và lộ trình phát triển.",
-    features: [
-      "Card sort theo logic Knowdell",
-      "Mua Knowdell sẽ bao gồm Holland",
-      "Phù hợp để ra quyết định nghề nghiệp rõ hơn",
-    ],
-  },
-  {
-    name: "Combo hướng nghiệp",
-    price: PRICES.combo,
-    href: "/payment?product=knowdell",
-    cta: "Chọn combo",
-    badge: "Tối ưu chi phí",
-    description: "Lộ trình gọn để đi từ hiểu bản thân đến chọn hướng đi phù hợp hơn.",
-    features: [
-      "MBTI miễn phí",
-      "Holland + Knowdell trọn bộ",
-      "Tiết kiệm hơn mua lẻ",
-    ],
-  },
+const TABS: { id: Tab; label: string; href: string }[] = [
+  { id: "career", label: "Hướng nghiệp", href: "/pricing" },
+  { id: "interview", label: "Luyện phỏng vấn", href: "/pricing?nhu-cau=phong-van" },
 ];
 
-const pricingFaqs = [
-  {
-    q: "Gói nào phù hợp nếu tôi mới bắt đầu?",
-    a: "Nếu bạn mới làm quen với nền tảng, nên bắt đầu từ gói thấp hơn để thử trải nghiệm và chỉ nâng cấp khi thật sự cần luyện sâu hơn.",
+const NOTICE: Record<string, { title: string; text: string }> = {
+  quota: { title: "Bạn đã dùng hết lượt của cách luyện này", text: "Chọn gói cao hơn để luyện tiếp." },
+  package: {
+    title: "Cách luyện này cần có gói phù hợp",
+    text: "Bạn vẫn luyện thử từng câu miễn phí được. Xem bảng dưới để biết gói nào có cách luyện bạn vừa chọn.",
   },
-  {
-    q: "Module 2 và Module 3 khác nhau ra sao?",
-    a: "Module 2 phù hợp cho luyện hỏi đáp theo lượt. Module 3 mô phỏng thực tiễn hơn và dành cho người cần chuẩn bị sát vòng phỏng vấn thật.",
-  },
-  {
-    q: "Mua gói hướng nghiệp có cần mua thêm phỏng vấn AI không?",
-    a: "Không bắt buộc. Nếu bạn đang ở giai đoạn chưa rõ hướng đi, hãy ưu tiên hướng nghiệp trước. Khi đã rõ mục tiêu, hãy chuyển sang luyện phỏng vấn AI.",
-  },
-  {
-    q: "Có thể nâng cấp sau không?",
-    a: "Có. Hệ thống được thiết kế để người dùng có thể bắt đầu từ gói thấp và nâng cấp khi nhu cầu luyện tập tăng lên.",
-  },
-  {
-    q: "Tôi nên xem trang nào trước khi quyết định mua?",
-    a: "Hãy xem hub hướng nghiệp nếu bạn chưa rõ nghề phù hợp. Nếu đã có mục tiêu ứng tuyển, chuyển sang hub phỏng vấn AI để chọn module phù hợp.",
-  },
+};
+
+const sessions = (count: number | "unlimited") => (count === 0 ? "Không có" : count === "unlimited" ? "Không giới hạn" : `${count} buổi`);
+
+const ROWS = [
+  { label: MODULE_NAMES["module-1"], cells: INTERVIEW_PACKAGES.map((pkg) => sessions(pkg.limits.module1)) },
+  { label: MODULE_NAMES["module-2"], cells: INTERVIEW_PACKAGES.map((pkg) => sessions(pkg.limits.module2)) },
+  { label: MODULE_NAMES["module-3"], cells: INTERVIEW_PACKAGES.map((pkg) => sessions(pkg.limits.module3)) },
+  { label: "Tặng kèm hướng nghiệp", cells: INTERVIEW_PACKAGES.map((pkg) => pkg.limits.assessments) },
 ];
 
-const pricingFaqJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: pricingFaqs.map((faq) => ({
-    "@type": "Question",
-    name: faq.q,
-    acceptedAnswer: {
-      "@type": "Answer",
-      text: faq.a,
+const faqs: Record<Tab, { q: string; a: string }[]> = {
+  career: [
+    {
+      q: "Bản miễn phí khác trọn bộ ở đâu?",
+      a: "Bản miễn phí cho biết bạn thích nhóm nghề nào. Trọn bộ giúp bạn chọn giữa vài nghề cụ thể: làm rõ điều bạn cần ở công việc, chấm điểm 3 nghề và lên lịch thử.",
     },
-  })),
+    { q: "Tôi có phải làm hết trong một lần không?", a: "Không. Kết quả được lưu trong tài khoản, bạn quay lại làm tiếp lúc nào cũng được." },
+  ],
+  interview: [
+    {
+      q: "Nâng cấp gói tính tiền thế nào?",
+      a: `Trong ${UPGRADE_WINDOW_DAYS} ngày kể từ lúc mua, bạn chỉ trả phần chênh lệch giữa hai gói. Trang thanh toán tự trừ số tiền này.`,
+    },
+    { q: "Nên chọn gói nào nếu mới bắt đầu?", a: "Hãy luyện thử miễn phí vài câu trước. Nếu thấy hợp, gói Khởi động đủ cho một đợt ứng tuyển ngắn." },
+  ],
 };
 
-const colorMap: Record<
-  InterviewPackageMeta["color"],
-  {
-    card: string;
-    badge: string;
-    button: string;
-    ring: string;
-    icon: string;
-    pill: string;
-  }
-> = {
-  slate: {
-    card: "border-slate-200 bg-white",
-    badge: "bg-slate-100 text-slate-700",
-    button: "bg-slate-900 text-white hover:bg-slate-800",
-    ring: "bg-slate-100",
-    icon: "text-slate-600",
-    pill: "",
-  },
-  emerald: {
-    card: "border-emerald-400 bg-white ring-2 ring-emerald-400 shadow-xl shadow-emerald-100",
-    badge: "bg-emerald-100 text-emerald-700",
-    button: "bg-emerald-600 text-white hover:bg-emerald-700",
-    ring: "bg-emerald-50",
-    icon: "text-emerald-600",
-    pill: "bg-emerald-600 text-white",
-  },
-  teal: {
-    card: "border-teal-200 bg-white",
-    badge: "bg-teal-50 text-teal-700",
-    button: "bg-teal-600 text-white hover:bg-teal-700",
-    ring: "bg-teal-50",
-    icon: "text-teal-600",
-    pill: "",
-  },
-};
-
-function InterviewCard({ pkg }: { pkg: InterviewPackageMeta }) {
-  const color = colorMap[pkg.color];
-  const savings = Math.max(0, pkg.originalPrice - pkg.price);
-
+function CareerPlans() {
   return (
-    <article className={`relative flex flex-col rounded-[28px] border p-7 transition hover:-translate-y-1 ${color.card}`}>
-      {pkg.popular && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${color.pill}`}>
-            Phổ biến nhất
-          </span>
-        </div>
-      )}
-
-      <div>
-        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${color.badge}`}>
-          {pkg.duration} ngày
-        </span>
-        <h3 className="mt-4 text-2xl font-bold text-slate-950">{pkg.name}</h3>
-        <p className="mt-2 text-sm leading-6 text-slate-600">{pkg.tagline}</p>
-      </div>
-
-      <div className="mt-6">
-        <div className="flex items-end gap-2">
-          <span className="text-4xl font-extrabold text-slate-950">{formatVND(pkg.price)}</span>
-          <span className="pb-1 text-sm text-slate-400 line-through">{formatVND(pkg.originalPrice)}</span>
-        </div>
-        {savings > 0 && (
-          <p className="mt-2 text-sm font-medium text-emerald-700">Tiết kiệm {formatVND(savings)} so với giá niêm yết</p>
-        )}
-      </div>
-
-      <div className="mt-6 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
-        <p className="font-semibold text-slate-800">Quyền sử dụng</p>
-        <div className="mt-3 space-y-2">
-          <div className="flex items-center justify-between">
-            <span>Module 1</span>
-            <span className="font-semibold">
-              {pkg.limits.module1 === 0 ? "—" : `${pkg.limits.module1} buổi`}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Module 2</span>
-            <span className="font-semibold">
-              {pkg.limits.module2 === 0 ? "—" : `${pkg.limits.module2} buổi`}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Module 3</span>
-            <span className="font-semibold">
-              {pkg.limits.module3 === 0 ? "—" : `${pkg.limits.module3} buổi`}
-            </span>
-          </div>
-          <div className="flex items-center justify-between border-t border-slate-200 pt-2">
-            <span>Trắc nghiệm</span>
-            <span className="font-semibold">{pkg.limits.assessments}</span>
-          </div>
-        </div>
-      </div>
-
-      <ul className="mt-6 flex-1 space-y-3">
-        {pkg.features.map((feature) => (
-          <li key={feature} className="flex items-start gap-3 text-sm leading-6 text-slate-700">
-            <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${color.ring}`}>
-              <CheckIcon className={`h-3 w-3 ${color.icon}`} />
-            </span>
-            {feature}
-          </li>
-        ))}
-      </ul>
-
-      <Link
-        href={`/payment?product=${pkg.id}`}
-        className={`mt-8 block rounded-2xl px-5 py-3 text-center text-sm font-semibold transition ${color.button}`}
-      >
-        Chọn gói {pkg.name}
-      </Link>
-    </article>
+    <div className="grid gap-6 md:grid-cols-2">
+      <section className="flex flex-col rounded-2xl border border-line p-6 sm:p-9">
+        <h2 className="text-xl font-bold">Bắt đầu</h2>
+        <p className="mb-4 text-[40px] font-extrabold leading-tight sm:text-[44px]">Miễn phí</p>
+        <Ticks items={["Điểm cả 6 nhóm Holland", "Nghề gợi ý cho các nhóm nổi bật", "Kiểu tính cách MBTI"]} />
+        <Link href="/holland/quiz" className={`${btn.outline} mt-8`}>
+          Làm trắc nghiệm miễn phí
+        </Link>
+      </section>
+      <section className="flex flex-col rounded-2xl bg-brand-green-soft p-6 sm:p-9">
+        <h2 className="text-xl font-bold">Trọn bộ hướng nghiệp</h2>
+        <p className="mb-4 text-[40px] font-extrabold leading-tight sm:text-[44px]">{dong(PRICES.knowdell)}</p>
+        <Ticks items={["Điều quan trọng với bạn khi chọn việc", "So sánh 3 nghề bạn đang cân nhắc", "Kế hoạch 30 ngày để thử nghề"]} />
+        <Link href="/payment?product=knowdell" className={`${btn.green} mt-8`}>
+          Mua trọn bộ
+        </Link>
+      </section>
+    </div>
   );
 }
 
-export default function PricingOverview({ reason }: { reason?: string }) {
+function InterviewPlans() {
   return (
-    <div className="space-y-16">
-      {reason === "quota" && (
-        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
-          <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
-          <div>
-            <p className="font-semibold">Bạn đã dùng hết lượt ở gói hiện tại</p>
-            <p className="mt-1 text-sm text-amber-800">
-              Chọn gói phù hợp hơn để tiếp tục luyện phỏng vấn mà không bị ngắt nhịp.
-            </p>
+    <>
+      <p className="mb-7 text-lg text-muted">
+        Luyện thử miễn phí trước, rồi chọn gói theo lịch phỏng vấn. <TextLink href="/interview">Luyện thử một câu</TextLink>
+      </p>
+
+      {/* Máy tính: một bảng để so sánh theo hàng */}
+      <table className="hidden w-full border-collapse text-center text-[17px] md:table">
+        <thead>
+          <tr>
+            <td />
+            {INTERVIEW_PACKAGES.map((pkg) => (
+              <th key={pkg.id} scope="col" className={`rounded-t-2xl px-4 pb-5 pt-6 font-normal ${pkg.popular ? "bg-brand-navy-soft" : ""}`}>
+                <span className="block text-xl font-bold">{pkg.name}</span>
+                <span className="block text-[32px] font-extrabold leading-snug">{dong(pkg.price)}</span>
+                <span className="text-muted">{pkg.duration} ngày</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ROWS.map((row) => (
+            <tr key={row.label}>
+              <th scope="row" className="border-t border-line py-4 text-left font-semibold">
+                {row.label}
+              </th>
+              {row.cells.map((cell, index) => (
+                <td key={index} className={`border-t border-line px-4 py-4 ${INTERVIEW_PACKAGES[index].popular ? "bg-brand-navy-soft" : ""}`}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+          <tr>
+            <td />
+            {INTERVIEW_PACKAGES.map((pkg) => (
+              <td key={pkg.id} className={`rounded-b-2xl px-4 py-6 ${pkg.popular ? "bg-brand-navy-soft" : ""}`}>
+                <Link href={`/payment?product=${pkg.id}`} className={`${pkg.popular ? btn.navy : btn.outline} w-full`}>
+                  Chọn {pkg.name}
+                </Link>
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Điện thoại: từng gói một */}
+      <div className="space-y-5 md:hidden">
+        {INTERVIEW_PACKAGES.map((pkg, index) => (
+          <section key={pkg.id} className={`rounded-2xl p-6 ${pkg.popular ? "bg-brand-navy-soft" : "border border-line"}`}>
+            <h2 className="text-xl font-bold">{pkg.name}</h2>
+            <p className="text-[32px] font-extrabold leading-snug">{dong(pkg.price)}</p>
+            <p className="text-muted">{pkg.duration} ngày</p>
+            <dl className="my-5 divide-y divide-line">
+              {ROWS.map((row) => (
+                <div key={row.label} className="flex justify-between gap-4 py-2.5">
+                  <dt>{row.label}</dt>
+                  <dd className="shrink-0 font-bold">{row.cells[index]}</dd>
+                </div>
+              ))}
+            </dl>
+            <Link href={`/payment?product=${pkg.id}`} className={`${pkg.popular ? btn.navy : btn.outline} w-full`}>
+              Chọn {pkg.name}
+            </Link>
+          </section>
+        ))}
+      </div>
+      <p className="mt-6 text-muted">Nâng cấp trong {UPGRADE_WINDOW_DAYS} ngày đầu, bạn chỉ trả phần chênh lệch.</p>
+    </>
+  );
+}
+
+export default function PricingOverview({ reason, tab }: { reason?: string; tab: Tab }) {
+  const notice = reason ? NOTICE[reason] : undefined;
+
+  return (
+    <div className="bg-white text-ink">
+      <Wrap className="py-11 sm:py-14">
+        {notice && (
+          <div className="mb-8 rounded-2xl bg-[#fff4cf] p-5" role="status">
+            <p className="font-bold">{notice.title}</p>
+            <p>{notice.text}</p>
           </div>
-        </div>
-      )}
+        )}
+        <h1 className="text-[33px] font-extrabold leading-tight tracking-tight sm:text-[52px]">Bạn muốn làm gì?</h1>
+        <nav aria-label="Chọn nhu cầu" className="mb-9 mt-6 flex w-full rounded-2xl bg-[#eceeec] p-1.5 sm:inline-flex sm:w-auto">
+          {TABS.map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              scroll={false}
+              aria-current={item.id === tab ? "page" : undefined}
+              className={`flex-1 whitespace-nowrap rounded-xl px-4 py-3 text-center font-bold sm:px-7 ${item.id === tab ? "bg-white shadow-sm" : "text-muted hover:text-ink"}`}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
 
-      <section className="text-center">
-        <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-1.5 text-sm font-medium text-emerald-700">
-          <SparklesIcon className="h-4 w-4" />
-          Các lựa chọn hiện có
-        </div>
-        <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
-          Bảng giá rõ ràng cho hướng nghiệp và phỏng vấn AI
-        </h1>
-        <p className="mx-auto mt-4 max-w-3xl text-base leading-8 text-slate-600">
-          Trang này tổng hợp các lựa chọn hiện có trên TuVanNghe, từ những công cụ hỗ trợ khám phá
-          bản thân và định hướng nghề nghiệp đến các gói luyện phỏng vấn với AI. Bạn có thể xem
-          nhanh từng nhóm, so sánh mức độ phù hợp và chọn đúng dịch vụ cho mục tiêu hiện tại của mình.
-        </p>
-      </section>
+        {tab === "career" ? <CareerPlans /> : <InterviewPlans />}
 
-      <section className="space-y-6">
-        <div className="max-w-3xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-600">Hướng nghiệp</p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">Các công cụ giúp bạn hiểu bản thân và chọn hướng đi</h2>
-          <p className="mt-3 text-base leading-8 text-slate-600">
-            MBTI là điểm bắt đầu, Holland giúp định hình nhóm nghề phù hợp, còn Giá trị bản thân
-            giúp bạn chọn môi trường và hướng đi bền hơn.
+        <div className="mt-14">
+          <Faq items={faqs[tab]} />
+          <p className="border-t border-line pt-6">
+            Muốn trò chuyện với người thật? <TextLink href="/phongtran">Xem tư vấn 1-1</TextLink>
           </p>
         </div>
-
-        <div className="grid gap-6 xl:grid-cols-4">
-          {careerPlans.map((plan) => (
-            <article key={plan.name} className="flex flex-col rounded-[28px] border border-slate-200 bg-white p-7 shadow-sm">
-              <div>
-                <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                  {plan.badge}
-                </span>
-                <h3 className="mt-4 text-2xl font-bold text-slate-950">{plan.name}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-600">{plan.description}</p>
-              </div>
-
-              <div className="mt-6 text-4xl font-extrabold text-slate-950">{formatVND(plan.price)}</div>
-
-              <ul className="mt-6 flex-1 space-y-3">
-                {plan.features.map((feature) => (
-                  <li key={feature} className="flex items-start gap-3 text-sm leading-6 text-slate-700">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100">
-                      <CheckIcon className="h-3 w-3 text-slate-600" />
-                    </span>
-                    {feature}
-                  </li>
-                ))}
-              </ul>
-
-              <Link
-                href={plan.href}
-                className="mt-8 block rounded-2xl bg-slate-950 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-slate-800"
-              >
-                {plan.cta}
-              </Link>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="space-y-6">
-        <div className="max-w-3xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-600">Phỏng vấn AI</p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">Các gói luyện phỏng vấn theo mức độ cam kết</h2>
-          <p className="mt-3 text-base leading-8 text-slate-600">
-            Giá được thiết kế để người dùng dễ bắt đầu, dễ nâng cấp và luôn nhìn thấy lý do để đi
-            tiếp từ gói thấp lên gói phù hợp hơn với mục tiêu ứng tuyển.
-          </p>
-        </div>
-
-        <div className="grid gap-6 xl:grid-cols-3">
-          {INTERVIEW_PACKAGES.map((pkg) => (
-            <InterviewCard key={pkg.id} pkg={pkg} />
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-[32px] border border-amber-200 bg-amber-50 p-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-amber-700">Chính sách nâng cấp</p>
-        <h2 className="mt-3 text-2xl font-bold text-slate-950">Mua gói thấp trước, nâng cấp sau vẫn hợp lý</h2>
-        <p className="mt-3 max-w-4xl text-base leading-8 text-slate-700">
-          Trong 7 ngày đầu sau khi mua gói phỏng vấn, người dùng có thể nâng cấp lên gói cao hơn
-          theo nguyên tắc chỉ trả phần chênh lệch. Cách này giúp họ bắt đầu nhanh mà không sợ chọn
-          nhầm gói ngay từ lần đầu.
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link
-            href="/interview"
-            className="rounded-2xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-          >
-            Vào khu vực phỏng vấn AI
-          </Link>
-          <Link
-            href="/career"
-            className="rounded-2xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            Xem hub hướng nghiệp
-          </Link>
-        </div>
-      </section>
-
-      <section className="space-y-6">
-        <div className="max-w-3xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-600">FAQ</p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">
-            Câu hỏi thường gặp về bảng giá
-          </h2>
-        </div>
-
-        <div className="space-y-3">
-          {pricingFaqs.map((faq) => (
-            <details key={faq.q} className="group rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold text-slate-950">
-                <span>{faq.q}</span>
-                <span className="text-2xl leading-none text-emerald-600">+</span>
-              </summary>
-              <p className="mt-3 max-w-4xl text-sm leading-7 text-slate-600">{faq.a}</p>
-            </details>
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-[32px] border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-600">Đi tiếp</p>
-        <h2 className="mt-3 text-2xl font-bold text-slate-950">
-          Chọn đúng lộ trình trước khi thanh toán
-        </h2>
-        <p className="mt-3 max-w-4xl text-base leading-8 text-slate-600">
-          Nếu bạn còn đang phân vân giữa hướng nghiệp và luyện phỏng vấn, hãy quay lại đúng cụm nội
-          dung trước khi mua. Cách này giúp người dùng tự chọn đúng nhu cầu, giảm bounce và tăng chuyển đổi.
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/career" className="rounded-2xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800">
-            Xem hướng nghiệp
-          </Link>
-          <Link href="/interview" className="rounded-2xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-            Xem phỏng vấn AI
-          </Link>
-          <Link href="/interview/module-1" className="rounded-2xl border border-emerald-200 bg-white px-5 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50">
-            Bắt đầu luyện thử
-          </Link>
-        </div>
-      </section>
-
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(pricingFaqJsonLd) }}
-      />
+      </Wrap>
     </div>
   );
 }

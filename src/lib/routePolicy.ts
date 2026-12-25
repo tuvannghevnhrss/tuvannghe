@@ -10,7 +10,9 @@
  *   test kiểm tra mọi trang hiện có đều có luật tường minh).
  */
 
-export type Product = "holland" | "knowdell" | "mbti";
+import { CAREER_BUNDLE_PRODUCTS, type CareerBundleProduct } from "@/lib/entitlements";
+
+export type Product = "holland" | "mbti" | CareerBundleProduct;
 
 export type RoutePolicy =
   | { kind: "public" }
@@ -51,7 +53,9 @@ export const RULES: Rule[] = [
   { path: "/refund", policy: PUBLIC },
   { path: "/mbti", policy: PUBLIC },
   { path: "/mbti/thanks", policy: PUBLIC },
-  { path: "/holland", policy: PUBLIC }, // trang giới thiệu (tự quyết định hiện giới thiệu hay nội dung)
+  { path: "/holland", policy: PUBLIC },
+  { path: "/holland/quiz", policy: PUBLIC }, // miễn phí, khách làm được ngay; đăng nhập chỉ để lưu kết quả
+  { path: "/holland/result", policy: PUBLIC },
   { path: "/knowdell", policy: PUBLIC },
   { path: "/interview", subtree: true, policy: PUBLIC }, // có chế độ khách; các trang / API tự kiểm tra
 
@@ -65,14 +69,11 @@ export const RULES: Rule[] = [
   { path: "/nhatuyendung/app", subtree: true, policy: AUTH },
 
   /* ---------- Đã trả phí ---------- */
-  // quiz và kết quả Holland: giữ đúng điều kiện đang dùng trong trang (Holland hoặc Knowdell)
-  { path: "/holland/quiz", policy: paid("holland", "knowdell") },
-  { path: "/holland/result", policy: paid("holland", "knowdell") },
-  { path: "/holland/thanks", policy: paid("holland") },
-  { path: "/knowdell/quiz", policy: paid("knowdell") },
-  { path: "/knowdell/skills", policy: paid("knowdell") },
-  { path: "/knowdell/interests", policy: paid("knowdell") },
-  { path: "/knowdell/thanks", policy: paid("knowdell") },
+  // trọn bộ hướng nghiệp: mua riêng hoặc có trong gói phỏng vấn (src/lib/entitlements.ts)
+  { path: "/knowdell/quiz", policy: paid(...CAREER_BUNDLE_PRODUCTS) },
+  { path: "/knowdell/skills", policy: paid(...CAREER_BUNDLE_PRODUCTS) },
+  { path: "/knowdell/interests", policy: paid(...CAREER_BUNDLE_PRODUCTS) },
+  { path: "/knowdell/thanks", policy: paid(...CAREER_BUNDLE_PRODUCTS) },
 
   /* ---------- Quản trị ---------- */
   { path: "/admin", subtree: true, policy: ADMIN },

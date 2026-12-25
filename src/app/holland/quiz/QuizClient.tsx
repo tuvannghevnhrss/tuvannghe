@@ -1,105 +1,121 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { btn } from "@/components/site/ui";
+import type { HollandAnswers } from "@/lib/holland";
+import { isHollandDone, readHollandAnswers, writeHollandAnswers } from "@/lib/hollandStorage";
 import { QUESTIONS } from "../questions";
 
-/* — Progress bar mini — */
-const Progress = ({ now, total }: { now: number; total: number }) => (
-  <div className="h-2 w-full rounded bg-gray-200">
-    <div
-      className="h-2 rounded bg-indigo-600 transition-all"
-      style={{ width: `${(now / total) * 100}%` }}
-    />
-  </div>
-);
+const SCALE = [
+  { value: 0, label: "Rất không thích" },
+  { value: 1, label: "Không thích" },
+  { value: 2, label: "Bình thường" },
+  { value: 3, label: "Thích" },
+  { value: 4, label: "Rất thích" },
+];
 
-/* — Likert box (0-4) — */
-function LikertBox({
-  value,
-  active,
-  onClick,
-}: {
-  value: number;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex h-10 w-10 items-center justify-center rounded border font-medium transition
-        ${
-          active
-            ? "bg-indigo-600 text-white"
-            : "bg-white hover:bg-indigo-50 active:bg-indigo-100"
-        }`}
-    >
-      {value}
-    </button>
-  );
-}
+/** Dừng một nhịp để người dùng thấy lựa chọn của mình trước khi sang câu sau. */
+const ADVANCE_MS = 220;
+const LAST = QUESTIONS.length - 1;
 
-/* — MAIN — */
 export default function QuizClient() {
   const router = useRouter();
+  const [answers, setAnswers] = useState<HollandAnswers | null>(null);
+  const [index, setIndex] = useState(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const total           = QUESTIONS.length;   // 54
-  const [idx, setIdx]   = useState(0);        // câu hiện tại
-  const [ans, setAns]   = useState<number[]>([]);
-  const [picked, setPicked] = useState<number | null>(null); // số vừa chọn
+  useEffect(() => {
+    const saved = readHollandAnswers();
+    const firstEmpty = QUESTIONS.findIndex(({ id }) => !(id in saved));
+    setAnswers(saved);
+    setIndex(firstEmpty === -1 ? LAST : firstEmpty);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
 
-  /* chọn một giá trị 0-4 */
-  const choose = (v: number) => {
-    setPicked(v);                           // tô xanh ngay
-    setTimeout(() => {
-      setAns((a) => [...a, v]);
-      setIdx((i) => i + 1);
-      setPicked(null);                      // reset highlight
-    }, 150);                                // hiển thị 150 ms
+  if (!answers) return <div className="min-h-[70vh] bg-white" aria-busy="true" />;
+
+  const question = QUESTIONS[index];
+  const done = isHollandDone(answers);
+  const answeredCount = Object.keys(answers).length;
+
+  const goTo = (next: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setIndex(next);
   };
 
-  /* tính kết quả khi xong */
-  if (idx === total) {
-    const score: Record<string, number> = { R: 0, I: 0, A: 0, S: 0, E: 0, C: 0 };
-    ans.forEach((v, i) => (score[QUESTIONS[i].trait] += v));
-    const code = Object.entries(score)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
-      .map(([k]) => k)
-      .join("");
-
-    router.replace(
-      `/holland/thanks?code=${code}&score=${btoa(JSON.stringify(score))}`
-    );
-    return null;
-  }
-
-  const q = QUESTIONS[idx];
+  const choose = (value: number) => {
+    if (timer.current) return; // đang chuyển câu, bỏ qua lần bấm thừa
+    const next = { ...answers, [question.id]: value };
+    setAnswers(next);
+    writeHollandAnswers(next);
+    if (index < LAST) timer.current = setTimeout(() => goTo(index + 1), ADVANCE_MS);
+  };
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-12 space-y-8 text-center">
-      {/* ① Progress + chỉ số */}
-      <div className="space-y-2">
-        <Progress now={idx + 1} total={total} />
-        <p className="text-sm text-gray-600">
-          Câu {idx + 1}/{total}
+    <div className="bg-white text-ink">
+      <div className="mx-auto max-w-[680px] px-5 pb-16 pt-8 sm:pt-12">
+        <div className="flex items-center justify-between text-[15px] font-medium text-muted">
+          <span>
+            Câu {index + 1} trong {QUESTIONS.length}
+          </span>
+          <span>{answeredCount > 0 ? "Bài làm được tự lưu" : "Miễn phí, không cần đăng ký"}</span>
+        </div>
+        <div className="mt-2 h-2 rounded-full bg-line">
+          <div className="h-2 rounded-full bg-brand-green transition-all" style={{ width: `${(answeredCount / QUESTIONS.length) * 100}%` }} />
+        </div>
+
+        <p className="mt-10 text-lg text-muted" id="holland-prompt">
+          Bạn thích việc này đến mức nào?
         </p>
-      </div>
+        <h1 className="mt-1 min-h-[72px] text-balance text-2xl font-extrabold leading-snug sm:min-h-[84px] sm:text-[32px]" aria-live="polite">
+          {question.text}
+        </h1>
 
-      {/* Câu hỏi */}
-      <h2 className="text-xl font-semibold">{q.text}</h2>
+        <div className="mt-6 space-y-2.5" role="group" aria-labelledby="holland-prompt">
+          {SCALE.map((option) => {
+            const picked = answers[question.id] === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={picked}
+                onClick={() => choose(option.value)}
+                className={`block min-h-[52px] w-full rounded-xl border-2 px-5 py-3 text-left font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy ${
+                  picked ? "border-brand-green bg-brand-green text-white" : "border-line bg-white hover:border-brand-green"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
 
-      {/* ② Likert 0-4 */}
-      <div className="mt-6 flex justify-center gap-4">
-        {[0, 1, 2, 3, 4].map((n) => (
-          <LikertBox
-            key={n}
-            value={n}
-            active={picked === n}
-            onClick={() => choose(n)}
-          />
-        ))}
+        <div className="mt-7 flex min-h-[52px] items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => goTo(index - 1)}
+            disabled={index === 0}
+            className="py-3 font-semibold text-brand-green disabled:invisible"
+          >
+            Quay lại câu trước
+          </button>
+          {done ? (
+            <button type="button" onClick={() => router.push("/holland/result?luu=1")} className={btn.green}>
+              Xem kết quả
+            </button>
+          ) : (
+            question.id in answers &&
+            index < LAST && (
+              <button type="button" onClick={() => goTo(index + 1)} className="py-3 font-semibold text-brand-green">
+                Câu tiếp theo
+              </button>
+            )
+          )}
+        </div>
       </div>
     </div>
   );

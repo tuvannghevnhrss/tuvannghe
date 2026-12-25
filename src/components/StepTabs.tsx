@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 const TABS = [
-  { key: "trait", label: "Tổng quan kết quả" },
-  { key: "options", label: "Gợi ý nghề phù hợp" },
-  { key: "focus", label: "Mục tiêu nghề nghiệp" },
-  { key: "plan", label: "Kế hoạch hành động" },
+  { key: "trait", label: "Kết quả" },
+  { key: "options", label: "Gợi ý nghề" },
+  { key: "compare", label: "So sánh 3 nghề" },
+  { key: "plan", label: "Kế hoạch 30 ngày" },
+  { key: "focus", label: "Mục tiêu" },
 ];
 
 export default function StepTabs({ current }: { current?: string }) {

@@ -9,7 +9,7 @@ export const metadata = {
 
 import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { STATUS } from '@/lib/constants';
+import { userHasCareerBundle } from '@/lib/career/access';
 
 import KnowdellLanding from './KnowdellLanding'; // trang landing khi chưa login
 import KnowdellIntro from './KnowdellIntro';     // component UI đã có sẵn
@@ -25,14 +25,7 @@ export default async function KnowdellPage() {
   if (!user) return <KnowdellLanding />;
 
   // 3) Đã thanh toán Knowdell?
-  const { data: pay } = await supabase
-    .from('payments')
-    .select('id')
-    .eq('user_id', user.id)
-    .eq('product', 'knowdell')
-    .eq('status', STATUS.PAID)
-    .maybeSingle();
-  const hasPaid = !!pay;
+  const hasPaid = await userHasCareerBundle(supabase, user.id);
 
   // 4) Đã có kết quả Knowdell?
   const { data: prof } = await supabase

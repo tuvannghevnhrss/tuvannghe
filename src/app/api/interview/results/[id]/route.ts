@@ -1,5 +1,7 @@
+import { moduleIdFromDb } from "@/app/api/interview/_lib/access";
 import { NextResponse } from "next/server";
 import { requireInterviewUser } from "@/app/api/interview/_lib/auth";
+import { toAnswerReview } from "@/lib/interview/review";
 import { createInterviewSupabaseClient } from "@/app/api/interview/_lib/supabase";
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -31,7 +33,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     const { data: answerFeedback } = answerIds.length
       ? await supabase
           .from("interview_answer_feedback")
-          .select("answer_id, strengths, weaknesses, tips")
+          .select("answer_id, score, strengths, weaknesses, tips, raw_ai_json")
           .in("answer_id", answerIds)
       : { data: [] };
     const firstFeedback = (answerFeedback?.[0] ?? {}) as {
@@ -39,6 +41,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       weaknesses?: string[];
       tips?: string[];
     };
+    const reviews = (answers ?? []).map((answer) => {
+      const feedback = (answerFeedback ?? []).find((row) => row.answer_id === answer.id);
+      return toAnswerReview(answer.prompt_text, answer.transcript, feedback);
+    });
     const transcriptPreview =
       answers?.map((answer: any) => answer.transcript).filter(Boolean).join("\n\n") ?? "";
     const { data: sessionFeedbackRows } = await supabase
@@ -57,7 +63,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
 
     return NextResponse.json({
       id,
-      moduleId: `module-${session.module_type}`,
+      moduleId: moduleIdFromDb(session.module_type),
       role: sessionMeta.roleName ?? "Chưa xác định",
       level: sessionMeta.experienceLevelName ?? "Chưa xác định",
       overallScore: Number(sessionFeedback.overall_score ?? 0),
@@ -68,6 +74,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       weaknesses: firstFeedback.weaknesses ?? [],
       suggestions: firstFeedback.tips ?? [sessionFeedback.improvement_plan ?? ""].filter(Boolean),
       transcriptPreview,
+      answers: reviews,
     });
   } catch (error) {
     console.error("GET /api/interview/results/[id]:", error);

@@ -83,7 +83,6 @@ describe("các trang đã gắn kiểm tra phía trang", () => {
     ["../src/app/knowdell/skills/page", "knowdell", "/knowdell/skills"],
     ["../src/app/knowdell/interests/page", "knowdell", "/knowdell/interests"],
     ["../src/app/knowdell/thanks/page", "knowdell", "/knowdell/thanks"],
-    ["../src/app/holland/thanks/page", "holland", "/holland/thanks"],
   ];
 
   it.each(pages)("%s: khách → /signup; chưa trả phí → /payment; đã trả phí → hiện trang", async (file, product, path) => {
@@ -99,10 +98,16 @@ describe("các trang đã gắn kiểm tra phía trang", () => {
   it("/payment cần đăng nhập và nhớ sản phẩm", async () => {
     const page = (await import("../src/app/payment/page")).default as (p: { searchParams: Promise<{ product?: string }> }) => Promise<unknown>;
     scenario = { user: null, paid: [] };
-    expect(await redirectOf(() => page({ searchParams: Promise.resolve({ product: "holland" }) }))).toBe("/signup?redirectedFrom=%2Fpayment%3Fproduct%3Dholland");
+    expect(await redirectOf(() => page({ searchParams: Promise.resolve({ product: "knowdell" }) }))).toBe("/signup?redirectedFrom=%2Fpayment%3Fproduct%3Dknowdell");
     expect(await redirectOf(() => page({ searchParams: Promise.resolve({ product: "khong-hop-le" }) }))).toBe("/signup?redirectedFrom=%2Fpayment%3Fproduct%3Dmbti");
     scenario = { user: { id: "u" }, paid: [] };
-    expect(await redirectOf(() => page({ searchParams: Promise.resolve({ product: "holland" }) }))).toBe("no-redirect");
+    expect(await redirectOf(() => page({ searchParams: Promise.resolve({ product: "knowdell" }) }))).toBe("no-redirect");
+  });
+
+  it("/payment?product=holland: Holland miễn phí nên vào thẳng bài làm", async () => {
+    const page = (await import("../src/app/payment/page")).default as (p: { searchParams: Promise<{ product?: string }> }) => Promise<unknown>;
+    scenario = { user: null, paid: [] };
+    expect(await redirectOf(() => page({ searchParams: Promise.resolve({ product: "holland" }) }))).toBe("/holland/quiz");
   });
 });
 

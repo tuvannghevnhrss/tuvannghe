@@ -1,3 +1,4 @@
+import { toAnswerReview } from "@/lib/interview/review";
 import { createSessionFeedback } from "../../../_lib/ai";
 import { requireInterviewUser } from "../../../_lib/auth";
 import { isLocalInterviewSessionId } from "../../../_lib/data";
@@ -45,6 +46,11 @@ export async function POST(
                 .filter(Boolean)
                 .join("\n\n")
             : "",
+          answers: Array.isArray(body?.answers)
+            ? body.answers
+                .filter((answer: any) => answer?.transcript)
+                .map((answer: any) => toAnswerReview(answer.question, answer.transcript, answer.feedback))
+            : [],
         },
         session_feedback: sessionFeedback,
       });
