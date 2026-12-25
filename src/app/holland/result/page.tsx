@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { hasCareerBundle } from "@/lib/entitlements";
 import { isHollandScore } from "@/lib/holland";
-import { STATUS } from "@/lib/constants";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import ResultClient from "./ResultClient";
 
@@ -17,19 +15,9 @@ export default async function HollandResultPage({ searchParams }: Props) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) return <ResultClient loggedIn={false} savedScore={null} hasBundle={false} autoSave={false} />;
+  if (!user) return <ResultClient loggedIn={false} hasSaved={false} autoSave={false} />;
 
-  const [{ data: profile }, { data: payments }] = await Promise.all([
-    supabase.from("career_profiles").select("holland_profile").eq("user_id", user.id).maybeSingle(),
-    supabase.from("payments").select("product").eq("user_id", user.id).eq("status", STATUS.PAID),
-  ]);
+  const { data: profile } = await supabase.from("career_profiles").select("holland_profile").eq("user_id", user.id).maybeSingle();
 
-  return (
-    <ResultClient
-      loggedIn
-      savedScore={isHollandScore(profile?.holland_profile) ? profile.holland_profile : null}
-      hasBundle={hasCareerBundle((payments ?? []).map((row) => row.product))}
-      autoSave={luu === "1"}
-    />
-  );
+  return <ResultClient loggedIn hasSaved={isHollandScore(profile?.holland_profile)} autoSave={luu === "1"} />;
 }

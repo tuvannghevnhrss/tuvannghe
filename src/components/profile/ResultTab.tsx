@@ -1,5 +1,6 @@
 import Link from "next/link";
 import HollandBars from "@/components/site/HollandBars";
+import CareerGroups, { TRY_THIS_WEEK } from "@/components/holland/CareerGroups";
 import JobPicker from "@/components/profile/JobPicker";
 import { btn, TextLink } from "@/components/site/ui";
 import { PRICES } from "@/lib/constants";
@@ -69,9 +70,10 @@ export default function ResultTab({ holland, values, skills, jobs, compare, hasB
                     : "Đây là những nhóm việc bạn thích hơn cả. Kết quả nói về sở thích, không đo bạn giỏi hay kém."}
             </p>
             {!unclear && (
-              <p className="mt-5">
-                <TextLink href="/holland/result">Xem nghề trong từng nhóm</TextLink>
-              </p>
+              <div className="mt-7 rounded-2xl bg-brand-green-soft p-5 sm:p-6">
+                <h2 className="text-lg font-bold">Một việc nên làm trong tuần này</h2>
+                <p className="mt-1.5">{TRY_THIS_WEEK[result.ranked[0].type]}</p>
+              </div>
             )}
           </div>
           <div className="self-start rounded-2xl border border-line p-5 sm:p-7">
@@ -88,6 +90,13 @@ export default function ResultTab({ holland, values, skills, jobs, compare, hasB
         </section>
       )}
 
+      {result && !unclear && !hasChoices && (
+        <section>
+          <h2 className={h2}>Nghề nên tìm hiểu trước</h2>
+          <CareerGroups top={result.top} />
+        </section>
+      )}
+
       {result && unclear && (
         <section className="rounded-2xl bg-brand-green-soft p-6 sm:p-9">
           <h2 className={h2}>Thử ba việc khác hẳn nhau trong tuần này</h2>
@@ -101,6 +110,14 @@ export default function ResultTab({ holland, values, skills, jobs, compare, hasB
             <TextLink href="/phongtran">Trao đổi 15 phút miễn phí</TextLink>
           </div>
         </section>
+      )}
+
+      {/* Đã có danh sách nghề của riêng mình thì phần này thu gọn, mở ra ngay tại chỗ */}
+      {result && !unclear && hasChoices && (
+        <details>
+          <summary className="cursor-pointer text-lg font-semibold text-brand-green">Xem nghề trong từng nhóm</summary>
+          <CareerGroups top={result.top} />
+        </details>
       )}
 
       {hasChoices && (
@@ -157,17 +174,22 @@ export default function ResultTab({ holland, values, skills, jobs, compare, hasB
       )}
 
       {(result || mbti) && (
-        <p className="border-t border-line pt-6 text-muted">
-          {mbti ? (
-            <>
-              <b className="text-ink">Bài thêm, MBTI: {mbti}.</b> {mbtiInfo?.intro} <TextLink href="/mbti/result">Xem kết quả MBTI</TextLink>
-            </>
-          ) : (
-            <>
-              Muốn tìm hiểu thêm về tính cách? <TextLink href="/mbti">Làm bài MBTI miễn phí</TextLink>
-            </>
+        <div className="space-y-3 border-t border-line pt-6 text-muted">
+          {result && !unclear && (
+            <p>
+              Thấy kết quả chưa đúng với mình? <TextLink href="/holland/quiz">Làm lại trắc nghiệm Holland</TextLink>
+            </p>
           )}
-        </p>
+          {mbti ? (
+            <p>
+              <b className="text-ink">Bài thêm, MBTI: {mbti}.</b> {mbtiInfo?.intro} <TextLink href="/mbti/result">Xem kết quả MBTI</TextLink>
+            </p>
+          ) : (
+            <p>
+              Muốn tìm hiểu thêm về tính cách? <TextLink href="/mbti">Làm bài MBTI miễn phí</TextLink>
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

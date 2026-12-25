@@ -221,7 +221,7 @@ export default async function AccountPage() {
               resultLabel={hollandCode ?? undefined}
               cta={
                 hollandCode
-                  ? { label: "Xem kết quả", href: "/holland/result" }
+                  ? { label: "Xem kết quả", href: "/profile?step=trait" }
                   : { label: "Làm miễn phí", href: "/holland/quiz" }
               }
             />
