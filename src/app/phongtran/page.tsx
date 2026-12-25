@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     title: "Tư vấn hướng nghiệp 1-1 cùng Trần Thanh Phong",
     description: "Trao đổi 15 phút miễn phí để biết buổi tư vấn có hợp với bạn không.",
     type: "website",
-    images: ["/avatar-phongtran.jpg"],
+    images: ["/logo.png"],
   },
   alternates: { canonical: "/phongtran" },
 };

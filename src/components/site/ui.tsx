@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -50,28 +49,34 @@ export function Faq({ items }: { items: { q: string; a: string }[] }) {
   );
 }
 
-/** Dải giới thiệu người tư vấn, có ảnh Phong. */
+const MENTOR_QUESTIONS = [
+  "Mình phân vân giữa hai ngành",
+  "Muốn chuyển nghề thì bắt đầu từ đâu?",
+  "CV của mình còn thiếu gì?",
+];
+
+/** Dải giới thiệu buổi tư vấn 1-1, minh họa bằng những câu người xem có thể mang đến. */
 export function MentorBand({ title, text, as: Heading = "h2", children }: { title: string; text: string; as?: "h1" | "h2"; children: ReactNode }) {
   return (
-    <section className="bg-[#ebebeb]">
-      <Wrap className="grid items-center gap-6 md:grid-cols-[340px_1fr] md:gap-14">
-        <div className="order-2 self-end md:order-1">
-          <Image
-            src="/avatar-phongtran.jpg"
-            alt="Trần Thanh Phong"
-            width={680}
-            height={860}
-            sizes="(min-width: 768px) 340px, 250px"
-            className="mx-auto h-auto w-[250px] mix-blend-darken md:w-full"
-          />
-        </div>
-        <div className="order-1 pt-10 md:order-2 md:py-14">
+    <section className="bg-[#eef3ec]">
+      <Wrap className="grid items-center gap-9 py-12 md:grid-cols-[1fr_400px] md:gap-14 md:py-16">
+        <div>
           <Heading className={`text-balance font-extrabold leading-tight tracking-tight ${Heading === "h1" ? "text-[32px] sm:text-[46px]" : "text-[26px] sm:text-[34px]"}`}>
             {title}
           </Heading>
           <p className="mb-7 mt-4 max-w-[620px] text-lg text-muted">{text}</p>
           {children}
         </div>
+        <ul className="space-y-3.5 text-lg font-semibold">
+          {MENTOR_QUESTIONS.map((question, index) => (
+            <li
+              key={question}
+              className={`w-fit max-w-[320px] rounded-2xl px-5 py-4 ${index === 1 ? "ml-auto rounded-br-sm bg-brand-navy text-white" : "rounded-bl-sm bg-white"}`}
+            >
+              {question}
+            </li>
+          ))}
+        </ul>
       </Wrap>
     </section>
   );
