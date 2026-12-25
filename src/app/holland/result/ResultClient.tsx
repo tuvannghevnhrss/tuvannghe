@@ -163,19 +163,6 @@ export default function ResultClient({ loggedIn, savedScore, hasBundle, autoSave
             }))}
           />
           <p className="mt-5 text-[15px] text-muted">Biểu đồ cho biết bạn thích đến đâu, không phải bạn giỏi hay kém.</p>
-          <details className="mt-3 text-[15px]">
-            <summary className="cursor-pointer font-semibold text-brand-green">Xem cách tính điểm</summary>
-            <p className="mt-2">
-              Mỗi nhóm có 9 câu. Mỗi câu từ 0 điểm (Rất không thích) đến 4 điểm (Rất thích), nên cao nhất là {HOLLAND_MAX} điểm.
-            </p>
-            <ul className="mt-2 space-y-1">
-              {ranked.map(({ type, points }) => (
-                <li key={type}>
-                  {HOLLAND_NAMES[type]}: {points} trên {HOLLAND_MAX} điểm
-                </li>
-              ))}
-            </ul>
-          </details>
         </div>
       </Wrap>
 
