@@ -7,7 +7,7 @@ import { saveLive } from "@/lib/interview/live";
 
 const VOICES = [
   { value: "shimmer", label: "Giọng nữ, điềm đạm" },
-  { value: "nova", label: "Giọng nữ, thân thiện" },
+  { value: "coral", label: "Giọng nữ, thân thiện" },
   { value: "alloy", label: "Giọng trung tính" },
 ];
 

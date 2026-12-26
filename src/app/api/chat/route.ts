@@ -4,11 +4,15 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createSupabaseRouteServerClient } from '@/lib/supabase/server'
+import { CHAT_MODEL } from '@/lib/ai/models'
 import { createChatCompletion } from '@/lib/openai'
 import { resolvePrompt } from '@/lib/ai/prompts'
 
 const CHAT_SYSTEM_FALLBACK =
   'Bạn là trợ lý hướng nghiệp tích hợp vào website. Trả lời ngắn gọn, rõ ràng, và thân thiện.'
+
+/** Mỗi tin gửi cho AI chỉ lấy bấy nhiêu ký tự, để một tin quá dài không tốn nhiều tiền. */
+const MAX_CONTEXT_CHARS = 6000
 
 const PostSchema = z.object({
   message: z.string().min(1),
@@ -170,14 +174,15 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // 4) Load context (tối đa 20 msg gần nhất)
-  const { data: history } = await supabase
+  // 4) Load context: 20 tin gần nhất, gồm cả tin vừa gửi, xếp lại từ cũ đến mới
+  const { data: latest } = await supabase
     .from('chat_messages')
     .select('role, content')
     .eq('user_id', user.id)
     .eq('thread_id', threadId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
     .limit(20)
+  const history = [...(latest ?? [])].reverse()
 
   // 5) Gọi LLM (fallback nếu thiếu API key)
   let assistantText = 'Mình đã nhận được câu hỏi của bạn và đang xử lý.'
@@ -186,10 +191,12 @@ export async function POST(req: NextRequest) {
       const systemPrompt = await resolvePrompt('chat.system', CHAT_SYSTEM_FALLBACK)
       const completion = await createChatCompletion(
         {
-          model: 'gpt-4o-mini',
+          model: CHAT_MODEL,
+          reasoning_effort: 'none',
+          max_completion_tokens: 1500,
           messages: [
             { role: 'system', content: systemPrompt.template },
-            ...(history || []).map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content })),
+            ...history.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content.slice(0, MAX_CONTEXT_CHARS) })),
           ],
         },
         { route: 'chat', userId: user.id, sessionId: threadId, promptKey: 'chat.system', promptVersion: systemPrompt.version }

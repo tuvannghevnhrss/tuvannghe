@@ -14,10 +14,10 @@ const kindAt = (index: number): QuestionKind => (index === 0 ? "intro" : index =
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id: sessionId } = await params;
-    const reviewAll = (turns: TurnEntry[], roleName: string, experienceLevelName: string) =>
-      Promise.all(turns.map((turn, index) => createAnswerFeedback({ question: turn.question, transcript: turn.transcript, kind: kindAt(index), roleName, experienceLevelName })));
-
     const user = await requireInterviewUser();
+    const reviewAll = (turns: TurnEntry[], roleName: string, experienceLevelName: string) =>
+      Promise.all(turns.map((turn, index) => createAnswerFeedback({ question: turn.question, transcript: turn.transcript, kind: kindAt(index), roleName, experienceLevelName, meta: { route: "interview.live", userId: user.id, sessionId } })));
+
     const db = createInterviewSupabaseClient();
     const { data: session, error: sessionError } = await db.from("interview_sessions_v2").select("id, status, config").eq("id", sessionId).eq("user_id", user.id).maybeSingle();
     if (sessionError) throw sessionError;

@@ -1,10 +1,13 @@
 import { createHash } from "crypto";
-import OpenAI from "openai";
 import { allPracticeTexts } from "@/lib/interview/practiceSet";
+import { speakText, toVoice } from "../../_lib/speech";
 import { createInterviewSupabaseClient } from "../../_lib/supabase";
 
+export const maxDuration = 60;
+
 const BUCKET = "interview-audio";
-const VOICE = "shimmer" as const;
+/** Dừng trước khi máy chủ hết giờ; gọi lại thì làm tiếp phần còn thiếu */
+const STOP_AFTER_MS = 30_000;
 
 function textHash(text: string, voice: string) {
   return createHash("sha256").update(`${text}:${voice}`).digest("hex").slice(0, 16);
@@ -15,7 +18,7 @@ function textHash(text: string, voice: string) {
  * Pre-generates TTS for all fixed questions and uploads to cache.
  * Protected by SEED_SECRET header.
  *
- * Body (optional): { voice: "shimmer" | "nova" | "alloy" }
+ * Body (optional): { voice: "shimmer" | "coral" | "alloy" }
  */
 export async function POST(req: Request) {
   const secret = req.headers.get("x-seed-secret");
@@ -28,11 +31,11 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const voice: "alloy" | "nova" | "shimmer" = body?.voice ?? VOICE;
+  const voice = toVoice(body?.voice);
+  const startedAt = Date.now();
 
   const allTexts = allPracticeTexts();
   const supabase = createInterviewSupabaseClient();
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
   // ── Check which texts are already cached ─────────────────────────────────
   const hashes = allTexts.map((t) => textHash(t, voice));
@@ -54,23 +57,18 @@ export async function POST(req: Request) {
   let generated = 0;
   const errors: string[] = [];
 
-  for (let i = 0; i < toGenerate.length; i += BATCH) {
+  for (let i = 0; i < toGenerate.length && Date.now() - startedAt < STOP_AFTER_MS; i += BATCH) {
     const batch = toGenerate.slice(i, i + BATCH);
     await Promise.all(
       batch.map(async (text) => {
         const hash = textHash(text, voice);
-        const storagePath = `tts/${voice}/${hash}.mp3`;
+        const storagePath = `tts/${voice}/${hash}.wav`;
         try {
-          const res = await openai.audio.speech.create({
-            model: "tts-1",
-            voice,
-            input: text,
-            response_format: "mp3",
-          });
-          const buf = Buffer.from(await res.arrayBuffer());
+          const buf = await speakText(text, voice, { route: "interview.seed" });
+          if (!buf) throw new Error("SPEECH_FAILED");
           const { error: uploadErr } = await supabase.storage
             .from(BUCKET)
-            .upload(storagePath, buf, { contentType: "audio/mpeg", upsert: true });
+            .upload(storagePath, buf, { contentType: "audio/wav", upsert: true });
           if (uploadErr) throw uploadErr;
 
           await supabase
@@ -89,6 +87,7 @@ export async function POST(req: Request) {
     total: allTexts.length,
     alreadyCached: cachedHashes.size,
     generated,
+    remaining: toGenerate.length - generated,
     errors: errors.length ? errors : undefined,
   });
 }

@@ -61,7 +61,7 @@ export async function POST(req: Request) {
   const reviews = await Promise.all(
     answers.map(async ({ question, transcript }) => {
       try {
-        return toAnswerReview(question, transcript, await createAnswerFeedback({ question, transcript, kind: "general", roleName: role, experienceLevelName: level }));
+        return toAnswerReview(question, transcript, await createAnswerFeedback({ question, transcript, kind: "general", roleName: role, experienceLevelName: level, meta: { route: "interview.real", userId: user.id, sessionId: id } }));
       } catch (error) {
         if (!(error instanceof AiUnavailableError)) throw error;
         console.error("module-3 feedback unavailable:", error.cause);

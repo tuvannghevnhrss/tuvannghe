@@ -1,5 +1,6 @@
 import { MODULE_NAMES } from "@/lib/constants";
 import { toKind } from "@/lib/interview/guides";
+import { REVIEWS_PER_SESSION } from "@/lib/interview/limits";
 import { toAnswerReview } from "@/lib/interview/review";
 import { checkModule, moduleDenied } from "../../../_lib/access";
 import { aiErrorResponse, cleanTranscript, createAnswerFeedback, transcribe } from "../../../_lib/ai";
@@ -12,8 +13,6 @@ import { TrialUsedError, withTrial } from "../../../_lib/trial";
 
 const MAX_TEXT = 4000;
 const MAX_QUESTION = 400;
-/** Tổng số lần góp ý trong một buổi đã lưu, để một lượt không gọi AI mãi được */
-const MAX_REVIEWS = 30;
 const field = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
@@ -27,22 +26,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const user = await requireInterviewUser();
     const form = await req.formData();
     const typed = field(form, "answer_text").slice(0, MAX_TEXT);
+    const meta = { route: "interview.practice", userId: user.id, sessionId };
 
     /* Luyện thử: câu hỏi do trình duyệt gửi lên, mỗi lần góp ý trừ một lượt thử của tài khoản */
     if (isLocalInterviewSessionId(sessionId)) {
+      const trialMeta = { ...meta, route: "interview.trial" };
       const audio = form.get("audio");
       const question = field(form, "question").slice(0, MAX_QUESTION);
       if (!question || (!typed && !(audio instanceof File))) return fail("ANSWER_REQUIRED", 400);
 
       const typedAnswer = typed && cleanTranscript(typed); // quá ngắn thì báo ngay, chưa trừ lượt
       const { value: review, left } = await withTrial(user.id, async () => {
-        const transcript = typedAnswer || (await transcribe(audio as File));
+        const transcript = typedAnswer || (await transcribe(audio as File, trialMeta));
         const feedback = await createAnswerFeedback({
           question,
           kind: toKind(field(form, "kind")),
           transcript,
           roleName: field(form, "role"),
           experienceLevelName: field(form, "level"),
+          meta: trialMeta,
         });
         return toAnswerReview(question, transcript, feedback, typedAnswer ? null : field(form, "seconds"));
       });
@@ -71,7 +73,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
 
     const reviews = Number(session.config?.review_count) || 0;
-    if (reviews >= MAX_REVIEWS) return fail("REVIEW_LIMIT", 429);
+    if (reviews >= REVIEWS_PER_SESSION) return fail("REVIEW_LIMIT", 429);
 
     let take: { id: string; storage_path: string; duration_seconds: number | null } | null = null;
     let transcript: string;
@@ -89,16 +91,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const { data: blob, error: downloadError } = await db.storage.from("interview-audio").download(data.storage_path);
       if (downloadError || !blob) throw downloadError ?? new Error("AUDIO_DOWNLOAD_FAILED");
       const type = blob.type || "audio/webm";
-      transcript = await transcribe(new File([blob], type.includes("mp4") ? "take.mp4" : "take.webm", { type }));
+      transcript = await transcribe(new File([blob], type.includes("mp4") ? "take.mp4" : "take.webm", { type }), meta);
     }
 
-    const meta = session.config?.session_meta ?? {};
+    const about = session.config?.session_meta ?? {};
     const feedback = await createAnswerFeedback({
       question: question.content,
       kind: question.kind,
       transcript,
-      roleName: meta.roleName,
-      experienceLevelName: meta.experienceLevelName,
+      roleName: about.roleName,
+      experienceLevelName: about.experienceLevelName,
+      meta,
     });
 
     /* Mỗi câu hỏi chỉ có một hàng, luôn là lần trả lời mới nhất */

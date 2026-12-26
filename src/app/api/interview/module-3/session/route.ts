@@ -1,10 +1,13 @@
+import { LISTEN_MODEL, VOICE_MODEL } from "@/lib/ai/models";
 import { MODULE_NAMES } from "@/lib/constants";
+import { ROOM_MINUTES } from "@/lib/interview/limits";
 import { JOB_TEXT_LIMIT } from "../../_lib/ai";
 import { requireInterviewUser } from "../../_lib/auth";
 import { checkModule, moduleDenied, DB_MODULE_TYPE } from "../../_lib/access";
+import { toVoice } from "../../_lib/speech";
 import { createInterviewSupabaseClient } from "../../_lib/supabase";
 
-const REALTIME_MODEL = "gpt-4o-realtime-preview-2024-12-17";
+const MAX_SDP = 20_000;
 
 const INTERVIEW_TYPE_LABEL: Record<string, string> = {
   behavioral: "hành vi (câu hỏi STAR)",
@@ -46,6 +49,7 @@ function buildInstructions(params: {
     `- Nếu ứng viên ngắt lời, dừng ngay và lắng nghe tự nhiên.`,
     `- Mỗi câu hỏi tối đa 2 câu, ngắn gọn, không đọc như danh sách.`,
     `- Phản ứng tự nhiên với câu trả lời, dẫn dắt cuộc trò chuyện linh hoạt.`,
+    `- Cả buổi dài tối đa ${ROOM_MINUTES} phút.`,
     `- Bắt đầu ngay khi kết nối được thiết lập, không chờ.`,
   ];
 
@@ -75,7 +79,9 @@ export async function POST(req: Request) {
   const roleName = field("role_name", 80) || "Nhà tuyển dụng";
   const experienceLevelName = field("experience_level_name", 80) || "Nhân viên";
   const interviewType = field("interview_type", 20) || "mixed";
-  const voice = field("voice", 20) === "alloy" ? "alloy" : "shimmer";
+  const offer = String(body.sdp ?? "");
+  if (!offer.startsWith("v=0") || offer.length > MAX_SDP) return Response.json({ error: "INVALID_OFFER" }, { status: 400 });
+  const voice = toVoice(body.voice);
   const languageCode = field("language_code", 5) || "vi";
   const jobTitle = field("job_title", 80) || undefined;
   const jobDescription = field("job_description", JOB_TEXT_LIMIT) || undefined;
@@ -93,10 +99,11 @@ export async function POST(req: Request) {
 
   const sessionId = `rt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const supabase = createInterviewSupabaseClient();
+  const config = { realtime: true, sessionId };
   /* Tính lượt trước khi mở phòng (module_type 2). Không ghi được thì không mở; mở không được thì trả lại lượt. */
   const { data: usage, error: usageError } = await supabase
     .from("interview_sessions_v2")
-    .insert({ user_id: userId, module_type: DB_MODULE_TYPE.module3, status: "draft", language_code: languageCode, config: { realtime: true, sessionId } })
+    .insert({ user_id: userId, module_type: DB_MODULE_TYPE.module3, status: "draft", language_code: languageCode, config })
     .select("id")
     .single();
   if (usageError || !usage) {
@@ -109,49 +116,44 @@ export async function POST(req: Request) {
   };
 
   try {
-    const sessionRes = await fetch(
-      "https://api.openai.com/v1/realtime/sessions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-          "Content-Type": "application/json",
+    /* Máy chủ mở cuộc gọi thay trình duyệt, nên mỗi lượt chỉ mở được đúng một cuộc gọi */
+    const form = new FormData();
+    form.set("sdp", offer);
+    form.set(
+      "session",
+      JSON.stringify({
+        type: "realtime",
+        model: VOICE_MODEL,
+        instructions,
+        output_modalities: ["audio"],
+        max_output_tokens: 1500,
+        // Chỉ giữ phần nói gần đây, vì mỗi lượt nói đều tính tiền lại cả đoạn trước
+        truncation: { type: "retention_ratio", retention_ratio: 0.8, token_limits: { post_instructions: 8000 } },
+        audio: {
+          input: {
+            transcription: { model: LISTEN_MODEL, languages: [languageCode.startsWith("vi") ? "vi" : "en"] },
+            turn_detection: { type: "server_vad", threshold: 0.5, prefix_padding_ms: 300, silence_duration_ms: 600 },
+          },
+          output: { voice },
         },
-        body: JSON.stringify({
-          model: REALTIME_MODEL,
-          voice,
-          instructions,
-          turn_detection: {
-            type: "server_vad",
-            threshold: 0.5,
-            prefix_padding_ms: 300,
-            silence_duration_ms: 600,
-          },
-          input_audio_transcription: {
-            model: "whisper-1",
-          },
-        }),
-      }
+      })
     );
-
-    if (!sessionRes.ok) {
-      const errText = await sessionRes.text();
-      console.error("OpenAI Realtime session error:", errText);
+    const call = await fetch("https://api.openai.com/v1/realtime/calls", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      body: form,
+    });
+    const answer = await call.text();
+    if (!call.ok) {
+      console.error("OpenAI Realtime call error:", answer);
       await refund();
       return Response.json({ error: "SESSION_CREATE_FAILED" }, { status: 502 });
     }
 
-    const session = await sessionRes.json() as {
-      client_secret?: { value?: string };
-    };
-    const ephemeralKey = session.client_secret?.value;
-
-    if (!ephemeralKey) {
-      await refund();
-      return Response.json({ error: "NO_EPHEMERAL_KEY" }, { status: 502 });
-    }
-
-    return Response.json({ session_id: sessionId, ephemeral_key: ephemeralKey });
+    const callId = call.headers.get("location")?.split("/").pop();
+    const { error: callError } = await supabase.from("interview_sessions_v2").update({ config: { ...config, callId } }).eq("id", usage.id);
+    if (callError) console.error("Module 3 call id not saved:", callError.message);
+    return Response.json({ session_id: sessionId, sdp: answer });
   } catch (err) {
     console.error("POST /api/interview/module-3/session:", err);
     await refund();

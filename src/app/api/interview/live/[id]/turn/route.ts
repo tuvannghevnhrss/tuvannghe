@@ -1,13 +1,13 @@
 import { MODULE_NAMES } from "@/lib/constants";
 import { checkModule, moduleDenied } from "../../../_lib/access";
-import { aiErrorResponse, cleanTranscript, generateLiveQuestion, generateTTSAudio, LIVE_TURNS, transcribe } from "../../../_lib/ai";
+import { aiErrorResponse, cleanTranscript, generateLiveQuestion, LIVE_TURNS, transcribe } from "../../../_lib/ai";
 import { requireInterviewUser } from "../../../_lib/auth";
+import { speakText, toVoice, type Voice } from "../../../_lib/speech";
 import { createInterviewSupabaseClient } from "../../../_lib/supabase";
 
 const MAX_TEXT = 4000;
 
 type Turn = { question: string; transcript: string };
-type Voice = "alloy" | "nova" | "shimmer";
 type InterviewType = "behavioral" | "technical" | "mixed";
 type NextQuestion = Omit<Parameters<typeof generateLiveQuestion>[0], "turnNumber" | "conversationHistory"> & { voice: Voice; order: number; history: Turn[] };
 
@@ -16,8 +16,8 @@ const fail = (error: string, status: number) => Response.json({ error }, { statu
 
 async function askNext({ voice, order, history, ...params }: NextQuestion) {
   const { question } = await generateLiveQuestion({ ...params, conversationHistory: history, turnNumber: order + 1 });
-  const audio = await generateTTSAudio(question, voice);
-  return { order, question, audio_base64: audio ? audio.toString("base64") : null, audio_mime: "audio/mpeg" };
+  const audio = await speakText(question, voice, params.meta);
+  return { order, question, audio_base64: audio ? audio.toString("base64") : null, audio_mime: "audio/wav" };
 }
 
 /**
@@ -35,7 +35,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const seconds = Number(form.get("duration_seconds") ?? 0);
     if (!Number.isInteger(order) || order < 0 || order >= LIVE_TURNS) return fail("INVALID_TURN", 400);
     if (!typed && !(audio instanceof File)) return fail("ANSWER_REQUIRED", 400);
-    const listen = () => (typed ? cleanTranscript(typed) : transcribe(audio as File));
+    const meta = { route: "interview.live", userId: user.id, sessionId };
+    const listen = () => (typed ? cleanTranscript(typed) : transcribe(audio as File, meta));
 
     const db = createInterviewSupabaseClient();
     const { data: session, error: sessionError } = await db.from("interview_sessions_v2").select("*").eq("id", sessionId).eq("user_id", user.id).maybeSingle();
@@ -78,10 +79,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         jobDescription: session.config?.jobDescription ?? undefined,
         candidateSummary: session.config?.candidateSummary ?? undefined,
         interviewType: session.config?.interviewType ?? "mixed",
-        voice: session.config?.voice ?? "shimmer",
+        voice: toVoice(session.config?.voice),
         history: (previous ?? []).map((row) => ({ question: row.prompt_text ?? "", transcript: row.answer_index === order ? transcript : (row.transcript ?? "") })),
         order: order + 1,
         totalTurns,
+        meta,
       });
     }
 

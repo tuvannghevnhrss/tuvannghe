@@ -89,7 +89,7 @@ export const INTERVIEW_PACKAGES: InterviewPackageMeta[] = [
     features: [
       "20 buổi luyện từng câu",
       "8 buổi phỏng vấn thử với AI",
-      "1 buổi phỏng vấn như thật",
+      "1 buổi phỏng vấn như thật, mỗi buổi tối đa 15 phút",
       "Cá nhân hóa câu hỏi theo JD & CV",
       "Trọn bộ hướng nghiệp",
       "AI feedback chi tiết sau mỗi buổi",
@@ -113,7 +113,7 @@ export const INTERVIEW_PACKAGES: InterviewPackageMeta[] = [
     features: [
       "40 buổi luyện từng câu",
       "20 buổi phỏng vấn thử với AI",
-      "3 buổi phỏng vấn như thật",
+      "3 buổi phỏng vấn như thật, mỗi buổi tối đa 15 phút",
       "Trọn bộ hướng nghiệp",
       "Cá nhân hóa sâu theo vị trí ứng tuyển",
       "Báo cáo tiến bộ theo thời gian",

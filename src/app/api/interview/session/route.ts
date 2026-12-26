@@ -26,6 +26,7 @@ export async function POST(req: Request) {
   const access = user ? await checkModule(user.id, "module1") : "no_package";
   if (access === "no_quota") return moduleDenied(access, MODULE_NAMES["module-1"]);
 
+  const sessionId = crypto.randomUUID();
   let questions: PracticeQuestion[] = buildPracticeSet(role.id, experience.id, set);
   let jobNotice: "package" | "failed" | null = null;
   if (jobDescription && access !== "ok") {
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
   } else if (jobDescription) {
     try {
       if (jobDescription.length < MIN_JOB_TEXT || (user && (await tooManyDrafts(user.id, "module1")))) throw new Error("JOB_NOT_USED");
-      questions = await createQuestionsFromJob({ roleName: role.name, experienceLevelName: experience.name, jobDescription });
+      questions = await createQuestionsFromJob({ roleName: role.name, experienceLevelName: experience.name, jobDescription, meta: { route: "interview.practice", userId: user?.id, sessionId } });
     } catch (error) {
       // Trang luyện báo cho người dùng biết đang dùng bộ câu có sẵn
       console.error("interview questions from job failed:", error);
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
     const { data, error } = await supabase
       .from("interview_sessions_v2")
       .insert({
+        id: sessionId,
         user_id: user.id,
         module_type: 1,
         language_code: "vi",

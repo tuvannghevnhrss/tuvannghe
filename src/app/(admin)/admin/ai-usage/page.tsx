@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getAdminUser } from "@/lib/admin/getAdminUser";
 import { can } from "@/lib/admin/permissions";
-import { AI_DAILY_BUDGET_USD, getAiUsageSummary, listRecentAiCalls } from "@/lib/admin/services/aiUsage";
+import { AI_DAILY_BUDGET_USD, getAiUsageSummary, getTurnCosts, listRecentAiCalls } from "@/lib/admin/services/aiUsage";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export default async function AdminAiUsagePage() {
   const admin = user ? await getAdminUser(supabase, user) : null;
   if (!admin || !can(admin.role, "ai_usage", "view")) notFound();
 
-  const [summary, recent] = await Promise.all([getAiUsageSummary(), listRecentAiCalls(30)]);
+  const [summary, turnCosts, recent] = await Promise.all([getAiUsageSummary(), getTurnCosts(), listRecentAiCalls(30)]);
   const overBudget = summary.costToday > AI_DAILY_BUDGET_USD;
 
   return (
@@ -37,6 +37,20 @@ export default async function AdminAiUsagePage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <BreakdownCard title="Theo tính năng (route)" rows={summary.byRoute.map((r) => ({ label: r.route, cost: r.cost, calls: r.calls }))} />
         <BreakdownCard title="Theo model" rows={summary.byModel.map((r) => ({ label: r.model, cost: r.cost, calls: r.calls }))} />
+      </div>
+
+      <div className="mt-6 rounded-lg border border-slate-200 bg-white p-5">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Chi phí mỗi lượt dùng, 30 ngày gần nhất</h2>
+        <p className="mb-3 mt-1 text-sm text-slate-500">Một lượt gồm mọi lời gọi AI của cùng một buổi. Số của &quot;Phỏng vấn như thật&quot; do trình duyệt của khách báo về.</p>
+        {turnCosts.length === 0 && <p className="text-sm text-slate-400">Chưa có dữ liệu.</p>}
+        {turnCosts.map((row) => (
+          <div key={row.label} className="flex flex-wrap items-center justify-between gap-x-6 border-t border-slate-100 py-1.5 text-sm">
+            <span className="text-slate-700">{row.label}</span>
+            <span className="text-slate-500">
+              trung bình ${row.average.toFixed(4)} · cao nhất ${row.highest.toFixed(4)} · {row.turns} lượt
+            </span>
+          </div>
+        ))}
       </div>
 
       <div className="mt-6 overflow-x-auto rounded-lg border border-slate-200 bg-white">

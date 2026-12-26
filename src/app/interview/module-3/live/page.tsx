@@ -7,17 +7,12 @@ import {
   PhoneXMarkIcon,
   SignalIcon,
 } from "@heroicons/react/24/outline";
+import { ROOM_MINUTES, ROOM_WRAP_UP_MINUTES } from "@/lib/interview/limits";
+import { addRoomUsage, applyRoomEvent, NO_ROOM_USAGE, type RoomEvent, type RoomLine } from "@/lib/interview/room";
 import { saveLocalInterviewResult } from "@/lib/interview/storage";
 import { btn, Wrap } from "@/components/site/ui";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-type TranscriptEntry = {
-  id: string;
-  role: "ai" | "user";
-  text: string;
-  final: boolean;
-};
 
 type SessionStatus =
   | "init"
@@ -84,7 +79,8 @@ function AIAvatar({ speaking }: { speaking: boolean }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-const REALTIME_MODEL = "gpt-4o-realtime-preview-2024-12-17";
+const ROOM_MS = ROOM_MINUTES * 60_000;
+const WRAP_UP_MS = ROOM_MS - ROOM_WRAP_UP_MINUTES * 60_000;
 
 const STATUS_LABEL: Record<SessionStatus, string> = {
   init: "Khởi tạo...",
@@ -101,7 +97,7 @@ export default function Module3LivePage() {
   const router = useRouter();
 
   const [status, setStatus] = useState<SessionStatus>("init");
-  const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
+  const [transcript, setTranscript] = useState<RoomLine[]>([]);
   const [isMuted, setIsMuted] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -111,10 +107,14 @@ export default function Module3LivePage() {
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const transcriptEndRef = useRef<HTMLDivElement>(null);
+  const transcriptBoxRef = useRef<HTMLDivElement>(null);
   const startTimeRef = useRef(0);
-  const transcriptRef = useRef<TranscriptEntry[]>([]);
+  const transcriptRef = useRef<RoomLine[]>([]);
   const sessionIdRef = useRef("");
+  const channelRef = useRef<RTCDataChannel | null>(null);
+  const usageRef = useRef(NO_ROOM_USAGE);
+  const closedRef = useRef(false);
+  const wrappedUpRef = useRef(false);
   const hasStartedRef = useRef(false);
 
   // Keep transcriptRef in sync
@@ -160,16 +160,32 @@ export default function Module3LivePage() {
 
   // Auto-scroll transcript
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const box = transcriptBoxRef.current; // chỉ cuộn khung lời nói, không kéo cả trang
+    box?.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
   }, [transcript]);
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      pcRef.current?.close();
-      localStreamRef.current?.getTracks().forEach((t) => t.stop());
-    };
+  /** Ngắt cuộc gọi và báo máy chủ ghi chi phí; gửi được cả khi người dùng đóng trang. */
+  const closeRoom = useCallback(() => {
+    pcRef.current?.close();
+    localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    if (closedRef.current || !sessionIdRef.current) return;
+    closedRef.current = true;
+    void fetch("/api/interview/module-3/close", {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sessionIdRef.current, usage: usageRef.current }),
+    }).catch((closeError) => console.error("close room failed", closeError));
   }, []);
+
+  // Rời trang
+  useEffect(() => {
+    window.addEventListener("pagehide", closeRoom);
+    return () => {
+      window.removeEventListener("pagehide", closeRoom);
+      closeRoom();
+    };
+  }, [closeRoom]);
 
   // ─── Session init ──────────────────────────────────────────────────────────
 
@@ -190,34 +206,7 @@ export default function Module3LivePage() {
       localStreamRef.current = stream;
       if (videoRef.current) videoRef.current.srcObject = stream;
 
-      // 2. Get ephemeral key
-      const sessionRes = await fetch("/api/interview/module-3/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          role_name: cfg.roleName,
-          experience_level_name: cfg.experienceLevelName,
-          interview_type: cfg.interviewType,
-          voice: cfg.voice,
-          language_code: cfg.languageCode,
-          job_title: cfg.jobTitle,
-          job_description: cfg.jobDescription,
-          candidate_summary: cfg.candidateSummary,
-        }),
-      });
-      if (!sessionRes.ok) {
-        const errBody = await sessionRes.json().catch(() => ({})) as { error?: string; message?: string };
-        if (sessionRes.status === 401) { router.replace("/signup?redirectedFrom=/interview/module-3"); return; }
-        if (sessionRes.status === 403) { router.replace(`/pricing?reason=${errBody.error === "QUOTA_EXCEEDED" ? "quota" : "package"}`); return; }
-        throw new Error(errBody.message ?? "SESSION_FAILED");
-      }
-      const { session_id, ephemeral_key } = (await sessionRes.json()) as {
-        session_id: string;
-        ephemeral_key: string;
-      };
-      sessionIdRef.current = session_id;
-
-      // 3. WebRTC peer connection
+      // 2. WebRTC peer connection
       const pc = new RTCPeerConnection();
       pcRef.current = pc;
 
@@ -234,33 +223,46 @@ export default function Module3LivePage() {
         pc.addTrack(audioTrack, new MediaStream([audioTrack]));
       }
 
-      // 4. Data channel for events
+      // 3. Data channel for events
       const dc = pc.createDataChannel("oai-events");
+      channelRef.current = dc;
       dc.addEventListener("message", handleEvent);
+      // Người phỏng vấn mở lời trước
+      dc.addEventListener("open", () => dc.send(JSON.stringify({ type: "response.create" })));
 
-      // 5. SDP offer
+      // 4. SDP offer, máy chủ mở cuộc gọi
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-
-      // 6. Connect to OpenAI Realtime
-      const sdpRes = await fetch(
-        `https://api.openai.com/v1/realtime?model=${REALTIME_MODEL}`,
-        {
-          method: "POST",
-          body: offer.sdp,
-          headers: {
-            Authorization: `Bearer ${ephemeral_key}`,
-            "Content-Type": "application/sdp",
-          },
-        }
-      );
-      if (!sdpRes.ok) throw new Error("WEBRTC_FAILED");
-      const answerSdp = await sdpRes.text();
-      await pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
+      const sessionRes = await fetch("/api/interview/module-3/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sdp: offer.sdp,
+          role_name: cfg.roleName,
+          experience_level_name: cfg.experienceLevelName,
+          interview_type: cfg.interviewType,
+          voice: cfg.voice,
+          language_code: cfg.languageCode,
+          job_title: cfg.jobTitle,
+          job_description: cfg.jobDescription,
+          candidate_summary: cfg.candidateSummary,
+        }),
+      });
+      if (!sessionRes.ok) {
+        const errBody = await sessionRes.json().catch(() => ({})) as { error?: string; message?: string };
+        if (sessionRes.status === 401) { router.replace("/signup?redirectedFrom=/interview/module-3"); return; }
+        if (sessionRes.status === 403) { router.replace(`/pricing?reason=${errBody.error === "QUOTA_EXCEEDED" ? "quota" : "package"}`); return; }
+        throw new Error(errBody.message ?? "SESSION_FAILED");
+      }
+      const { session_id, sdp } = (await sessionRes.json()) as { session_id: string; sdp: string };
+      sessionIdRef.current = session_id;
+      await pc.setRemoteDescription({ type: "answer", sdp });
 
       startTimeRef.current = Date.now();
       setStatus("connected");
     } catch (err) {
+      console.error("open room failed", err);
+      closeRoom();
       const isPermission =
         err instanceof Error && err.message === "CAMERA_MIC_DENIED";
       setError(
@@ -275,94 +277,33 @@ export default function Module3LivePage() {
   // ─── Data channel event handler ───────────────────────────────────────────
 
   const handleEvent = useCallback((e: MessageEvent) => {
-    let event: Record<string, unknown>;
+    let event: RoomEvent & { error?: unknown };
     try {
-      event = JSON.parse(e.data as string) as Record<string, unknown>;
+      event = JSON.parse(e.data as string);
     } catch {
       return;
     }
+    setTranscript((lines) => applyRoomEvent(lines, event));
+    usageRef.current = addRoomUsage(usageRef.current, event);
 
     switch (event.type) {
-      // AI transcript — streaming delta
-      case "response.audio_transcript.delta": {
-        const delta = (event.delta as string) ?? "";
+      case "response.output_audio_transcript.delta":
         setStatus("ai_speaking");
-        setTranscript((prev) => {
-          const last = prev[prev.length - 1];
-          if (last?.role === "ai" && !last.final) {
-            return [
-              ...prev.slice(0, -1),
-              { ...last, text: last.text + delta },
-            ];
-          }
-          return [
-            ...prev,
-            {
-              id: `ai-${Date.now()}-${Math.random()}`,
-              role: "ai",
-              text: delta,
-              final: false,
-            },
-          ];
-        });
         break;
-      }
-
-      // AI transcript — complete
-      case "response.audio_transcript.done": {
-        const full = (event.transcript as string) ?? "";
-        setTranscript((prev) => {
-          const last = prev[prev.length - 1];
-          if (last?.role === "ai") {
-            return [
-              ...prev.slice(0, -1),
-              { ...last, text: full || last.text, final: true },
-            ];
-          }
-          return prev;
-        });
-        break;
-      }
-
-      // AI response done → back to idle
-      case "response.done": {
+      // Tiếng còn phát tiếp sau khi AI soạn xong, nên chờ phát hết
+      case "output_audio_buffer.stopped":
+      case "output_audio_buffer.cleared":
         setStatus((s) => (s === "ai_speaking" ? "connected" : s));
         break;
-      }
-
-      // User transcript completed
-      case "conversation.item.input_audio_transcription.completed": {
-        const userText = ((event.transcript as string) ?? "").trim();
-        if (userText) {
-          setTranscript((prev) => [
-            ...prev,
-            {
-              id: `user-${Date.now()}-${Math.random()}`,
-              role: "user",
-              text: userText,
-              final: true,
-            },
-          ]);
-        }
-        break;
-      }
-
-      // VAD: user started speaking
-      case "input_audio_buffer.speech_started": {
+      case "input_audio_buffer.speech_started":
         setStatus("user_speaking");
         break;
-      }
-
-      // VAD: user stopped speaking
-      case "input_audio_buffer.speech_stopped": {
+      case "input_audio_buffer.speech_stopped":
         setStatus((s) => (s === "user_speaking" ? "connected" : s));
         break;
-      }
-
-      case "error": {
+      case "error":
         console.error("OpenAI Realtime error:", event.error);
         break;
-      }
     }
   }, []);
 
@@ -380,8 +321,7 @@ export default function Module3LivePage() {
     setReviewFailed(false);
     setStatus("ending");
 
-    pcRef.current?.close();
-    localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    closeRoom();
 
     const entries = transcriptRef.current;
     const cfg = config;
@@ -422,7 +362,7 @@ export default function Module3LivePage() {
       console.error("real interview review failed", reviewError);
       setReviewFailed(true); // lời hai bên vẫn còn trên trang để gửi lại
     }
-  }, [status, config, router]);
+  }, [status, config, router, closeRoom]);
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -435,6 +375,19 @@ export default function Module3LivePage() {
     status === "connected" ||
     status === "ai_speaking" ||
     status === "user_speaking";
+
+  // ─── Giới hạn thời gian ───────────────────────────────────────────────────
+
+  useEffect(() => {
+    if (!isActive) return;
+    if (elapsed >= ROOM_MS) {
+      void endInterview();
+    } else if (elapsed >= WRAP_UP_MS && !wrappedUpRef.current && channelRef.current?.readyState === "open") {
+      wrappedUpRef.current = true;
+      const text = `Buổi phỏng vấn còn ${ROOM_WRAP_UP_MINUTES} phút. Sau câu trả lời này, đừng hỏi câu mới nữa. Cảm ơn ứng viên và kết thúc buổi.`;
+      channelRef.current.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text }] } }));
+    }
+  }, [elapsed, isActive, endInterview]);
 
   // ─── Error state ──────────────────────────────────────────────────────────
 
@@ -479,7 +432,7 @@ export default function Module3LivePage() {
           </div>
         )}
         {/* Header bar */}
-        <div className="flex items-center justify-between rounded-[24px] border border-line bg-white px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[24px] border border-line bg-white px-6 py-4">
           <div className="flex items-center gap-3">
             <SignalIcon className="h-5 w-5 text-brand-navy" />
             <h1 className="text-lg font-bold">Phỏng vấn như thật</h1>
@@ -488,7 +441,7 @@ export default function Module3LivePage() {
           <div className="flex items-center gap-4">
             {isActive && (
               <span className="font-mono text-sm font-semibold text-slate-700">
-                {fmtTime(elapsed)}
+                {elapsed >= WRAP_UP_MS ? `Còn ${fmtTime(Math.max(0, ROOM_MS - elapsed))}` : `${fmtTime(elapsed)} / ${fmtTime(ROOM_MS)}`}
               </span>
             )}
             <span
@@ -592,12 +545,12 @@ export default function Module3LivePage() {
             </p>
             {transcript.length > 0 && (
               <span className="text-xs text-slate-400">
-                {transcript.length} lượt nói
+                {transcript.filter((entry) => entry.text).length} lượt nói
               </span>
             )}
           </div>
 
-          <div className="h-52 overflow-y-auto px-6 py-4">
+          <div ref={transcriptBoxRef} className="h-52 overflow-y-auto px-6 py-4">
             {transcript.length === 0 ? (
               <p className="text-sm italic text-slate-400">
                 {status === "connecting"
@@ -606,7 +559,7 @@ export default function Module3LivePage() {
               </p>
             ) : (
               <div className="space-y-3">
-                {transcript.map((entry) => (
+                {transcript.filter((entry) => entry.text).map((entry) => (
                   <div
                     key={entry.id}
                     className={`flex gap-2 ${
@@ -638,7 +591,6 @@ export default function Module3LivePage() {
                     </div>
                   </div>
                 ))}
-                <div ref={transcriptEndRef} />
               </div>
             )}
           </div>

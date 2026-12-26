@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/app/api/admin/_lib/requireAdmin";
+import { CHAT_MODEL } from "@/lib/ai/models";
 import { createChatCompletion } from "@/lib/openai";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +22,9 @@ export async function POST(req: NextRequest) {
   try {
     const completion = await createChatCompletion(
       {
-        model: "gpt-4o-mini",
-        temperature: 0.7,
+        model: CHAT_MODEL,
+        reasoning_effort: "none",
+        max_completion_tokens: 1500,
         messages: [
           { role: "system", content: template },
           { role: "user", content: sampleMessage },

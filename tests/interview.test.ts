@@ -26,7 +26,7 @@ function query(table: string) {
     gte: () => q,
     lte: (key: string, value: number) => filter((row) => row[key] <= value),
     in: (key: string, value: unknown[]) => filter((row) => value.includes(row[key])),
-    is: (key: string) => filter((row) => row[key] == null),
+    is: (key: string) => filter((row) => (key === "config->>closed" ? row.config?.closed : row[key]) == null),
     not: (key: string) => filter((row) => row[key] != null),
     single: () => ((single = true), q),
     maybeSingle: () => ((single = true), q),
@@ -80,12 +80,40 @@ vi.mock("../src/app/api/interview/_lib/auth", () => ({
 const chat = vi.fn();
 const listen = vi.fn();
 const speak = vi.fn();
+const usageLog = vi.fn();
 vi.mock("@/lib/openai", () => ({ createChatCompletion: (...args: unknown[]) => chat(...args) }));
+vi.mock("@/lib/ai/usage", () => ({ logAiUsage: async (entry: unknown) => void usageLog(entry) }));
 vi.mock("openai", () => ({
   default: class {
-    audio = { transcriptions: { create: (...args: unknown[]) => listen(...args) }, speech: { create: (...args: unknown[]) => speak(...args) } };
+    audio = { transcriptions: { create: (...args: unknown[]) => listen(...args) } };
   },
 }));
+
+/** Kết nối đọc câu hỏi giả: `speak` nhận đoạn cần đọc, trả về lời máy đã đọc. */
+class FakeSocket extends EventTarget {
+  text = "";
+  constructor() {
+    super();
+    queueMicrotask(() => this.dispatchEvent(new Event("open")));
+  }
+  close() {}
+  emit(event: object) {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(event) }));
+  }
+  send(raw: string) {
+    const event = JSON.parse(raw);
+    if (event.type === "conversation.item.create") this.text = event.item.content[0].text.slice(3, -3);
+    if (event.type !== "response.create") return;
+    void Promise.resolve(speak(this.text)).then(
+      (spoken) => {
+        this.emit({ type: "response.output_audio.delta", delta: Buffer.alloc(8).toString("base64") });
+        this.emit({ type: "response.output_audio_transcript.done", transcript: spoken });
+        this.emit({ type: "response.done", response: { status: "completed", usage: { output_token_details: { audio_tokens: 100 } } } });
+      },
+      () => this.emit({ type: "error", error: "down" })
+    );
+  }
+}
 
 import { parseFeedback } from "../src/app/api/interview/_lib/ai";
 import { createTrialSessionId, fallbackExperienceLevels, fallbackRoles, parseTrialSessionId } from "../src/app/api/interview/_lib/data";
@@ -94,6 +122,7 @@ import { POST as finishLive } from "../src/app/api/interview/live/[id]/complete/
 import { POST as liveTurn } from "../src/app/api/interview/live/[id]/turn/route";
 import { POST as openLive } from "../src/app/api/interview/live/session/route";
 import { POST as finishReal } from "../src/app/api/interview/module-3/complete/route";
+import { POST as closeReal } from "../src/app/api/interview/module-3/close/route";
 import { POST as openReal } from "../src/app/api/interview/module-3/session/route";
 import { POST as openSession } from "../src/app/api/interview/session/route";
 import { POST as answer } from "../src/app/api/interview/session/[id]/answers/route";
@@ -101,6 +130,8 @@ import { POST as finishSession } from "../src/app/api/interview/session/[id]/com
 import { trialLeft } from "../src/app/api/interview/_lib/trial";
 import { GUIDES } from "../src/lib/interview/guides";
 import { buildPracticeSet } from "../src/lib/interview/practiceSet";
+import { addRoomUsage, applyRoomEvent, NO_ROOM_USAGE, type RoomEvent } from "../src/lib/interview/room";
+import { toTurnCosts } from "../src/lib/admin/services/aiUsage";
 import { commonMissing, gainedParts, hasReview, isReady, toAnswerReview } from "../src/lib/interview/review";
 
 type Handler = (req: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>;
@@ -122,10 +153,12 @@ beforeEach(() => {
   user = null;
   tables = { payments: [] };
   vi.stubEnv("OPENAI_API_KEY", "test");
+  vi.stubGlobal("WebSocket", FakeSocket);
+  usageLog.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
   chat.mockReset().mockResolvedValue(says(feedback([true, true, true, false])));
   listen.mockReset().mockResolvedValue({ text: TEXT });
-  speak.mockReset().mockRejectedValue(new Error("off"));
+  speak.mockReset().mockImplementation(async (text: string) => text);
 });
 
 describe("bộ câu hỏi", () => {
@@ -181,6 +214,7 @@ describe("chưa đăng nhập", () => {
       form(liveTurn, "local-live-1", fields),
       json(finishLive, { turns: [{ question: "Q", transcript: TEXT }] }, "local-live-1"),
       json(openReal, {}),
+      json(closeReal, {}),
       json(finishReal, { transcript: [{ role: "ai", text: "Q" }, { role: "user", text: TEXT }] }),
     ];
     for (const res of await Promise.all(calls)) expect(res.status).toBe(401);
@@ -246,7 +280,7 @@ describe("luyện thử, đã đăng nhập nhưng chưa có gói", () => {
     expect(listen).not.toHaveBeenCalled();
     await form(answer, "local-4-2-2-0", { ...ask, answer_text: "chữ ".repeat(50_000), role: "x".repeat(50_000) });
     expect(JSON.stringify(chat.mock.calls[0]).length).toBeLessThan(9_000);
-    expect(chat.mock.calls[0][0].max_tokens).toBeGreaterThan(0);
+    expect(chat.mock.calls[0][0].max_completion_tokens).toBeGreaterThan(0);
   });
 });
 
@@ -286,9 +320,9 @@ describe("buổi luyện trong gói", () => {
     expect((await json(openSession, { role_id: 4, experience_id: 2 })).error).toBe("QUOTA_EXCEEDED");
     expect(chat).not.toHaveBeenCalled();
   });
-  it("một buổi không gọi AI quá 30 lần, và không mở được buổi của người khác", async () => {
+  it("một buổi không gọi AI quá 15 lần, và không mở được buổi của người khác", async () => {
     const id = await open();
-    tables.interview_sessions_v2[0].config.review_count = 30;
+    tables.interview_sessions_v2[0].config.review_count = 15;
     expect((await form(answer, id, { answer_index: "0", answer_text: TEXT })).error).toBe("REVIEW_LIMIT");
     user = { id: "other" };
     expect((await form(answer, id, { answer_index: "0", answer_text: TEXT })).status).toBe(404);
@@ -313,6 +347,18 @@ describe("phỏng vấn thử", () => {
     for (let i = 0; i < 12; i += 1) statuses.push((await json(openLive, setup)).status);
     expect(statuses.filter((status) => status === 200)).toHaveLength(10);
     expect(chat).toHaveBeenCalledTimes(10);
+  });
+  it("đọc câu hỏi bằng giọng AI; đọc lệch hoặc lỗi thì để thiết bị tự đọc", async () => {
+    user = { id: "u" };
+    buy("interview_starter");
+    chat.mockResolvedValue(says("Bạn hãy giới thiệu về bản thân mình nhé?"));
+    const wav = Buffer.from((await json(openLive, setup)).turn.audio_base64, "base64");
+    expect([wav.toString("latin1", 0, 4), wav.length]).toEqual(["RIFF", 52]);
+    expect(usageLog.mock.calls[0][0]).toMatchObject({ route: "interview.live", userId: "u", sessionId: tables.interview_sessions_v2[0].id, costUsd: 0.002, status: "ok" });
+    speak.mockResolvedValueOnce("Dạ em chào anh chị ạ");
+    expect((await json(openLive, setup)).turn.audio_base64).toBeNull();
+    speak.mockRejectedValueOnce(new Error("down"));
+    expect(await json(openLive, setup)).toMatchObject({ status: 200, turn: { audio_base64: null } });
   });
   it("trả lời đủ 6 câu; gửi lại câu cũ hoặc xem lại không gọi thêm AI", async () => {
     user = { id: "u" };
@@ -351,11 +397,56 @@ describe("phỏng vấn như thật", () => {
     user = { id: "u" };
     buy("interview_pro");
     vi.stubGlobal("fetch", async () => new Response("no", { status: 401 }));
-    expect((await json(openReal, {})).status).toBe(502);
+    expect((await json(openReal, {})).status).toBe(400);
+    expect((await json(openReal, { sdp: "v=0" })).status).toBe(502);
     expect(tables.interview_sessions_v2).toHaveLength(0);
-    vi.stubGlobal("fetch", async () => Response.json({ client_secret: { value: "k" } }));
-    expect((await json(openReal, {})).ephemeral_key).toBe("k");
-    expect(tables.interview_sessions_v2).toHaveLength(1);
-    vi.unstubAllGlobals();
+  });
+  it("mỗi lượt mở một cuộc gọi; đóng phòng thì ngắt cuộc gọi và ghi chi phí một lần", async () => {
+    user = { id: "u" };
+    buy("interview_pro");
+    const api = vi.fn(async (_url: string, _init: RequestInit) => new Response("v=0 answer", { status: 201, headers: { location: "/v1/realtime/calls/rtc_1" } }));
+    vi.stubGlobal("fetch", api);
+    const room = await json(openReal, { sdp: "v=0 offer", voice: "nova" });
+    expect(room.sdp).toBe("v=0 answer");
+    const session = JSON.parse(String((api.mock.calls[0][1].body as FormData).get("session")));
+    expect(session).toMatchObject({ model: "gpt-realtime-2.1-mini", audio: { output: { voice: "coral" } } });
+    expect((await json(openReal, { sdp: "v=0" })).error).toBe("QUOTA_EXCEEDED");
+    expect(api).toHaveBeenCalledTimes(1);
+
+    tables.interview_sessions_v2[0].created_at = new Date().toISOString();
+    const usage = { audioIn: 10_000, audioCached: 5_000, audioOut: 10_000, heardSeconds: 600, textIn: -5 };
+    for (let i = 0; i < 2; i += 1) expect((await json(closeReal, { session_id: room.session_id, usage })).status).toBe(200);
+    expect(api.mock.calls[1][0]).toBe("https://api.openai.com/v1/realtime/calls/rtc_1/hangup");
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(usageLog).toHaveBeenCalledTimes(2);
+    expect(usageLog.mock.calls[0][0].costUsd).toBeCloseTo(0.2515);
+    expect(usageLog.mock.calls[1][0].costUsd).toBeCloseTo(0.045);
+    user = { id: "other" };
+    expect((await json(closeReal, { session_id: room.session_id })).status).toBe(404);
+  });
+  it("lời ứng viên được chép muộn vẫn đứng đúng sau câu hỏi của nó", () => {
+    const events: RoomEvent[] = [
+      { type: "response.output_audio_transcript.delta", item_id: "a1", delta: "Chào " },
+      { type: "response.output_audio_transcript.done", item_id: "a1", transcript: "Chào bạn" },
+      { type: "input_audio_buffer.committed", item_id: "u1" },
+      { type: "response.output_audio_transcript.delta", item_id: "a2", delta: "Câu hai" },
+      { type: "conversation.item.input_audio_transcription.completed", item_id: "u1", transcript: "Em là An ", usage: { seconds: 4 } },
+      { type: "response.done", response: { usage: { input_token_details: { audio_tokens: 40, cached_tokens_details: { audio_tokens: 30 } } } } },
+    ];
+    expect(events.reduce(applyRoomEvent, []).map((line) => line.text)).toEqual(["Chào bạn", "Em là An", "Câu hai"]);
+    expect(events.reduce(addRoomUsage, NO_ROOM_USAGE)).toMatchObject({ audioIn: 40, audioCached: 30, heardSeconds: 4 });
+  });
+});
+
+describe("chi phí", () => {
+  it("cộng mọi lời gọi của một buổi thành một lượt, không lẫn giữa các tài khoản", () => {
+    const row = (user_id: string, cost_usd: number) => ({ user_id, cost_usd, route: "interview.trial", session_id: "local-1" });
+    expect(toTurnCosts([row("a", 1), row("a", 2), row("b", 1)])).toMatchObject([{ turns: 2, average: 2, highest: 3 }]);
+  });
+  it("lời gọi nào cũng ghi đúng người và đúng buổi", async () => {
+    user = { id: "u" };
+    await form(answer, "local-4-2-2-0", { question: "Q", audio: audio(60_000) });
+    expect(usageLog.mock.calls[0][0]).toMatchObject({ route: "interview.trial", model: "gpt-transcribe", userId: "u", sessionId: "local-4-2-2-0", costUsd: (10 / 60) * 0.0045 });
+    expect(chat.mock.calls[0][1]).toEqual({ route: "interview.trial", userId: "u", sessionId: "local-4-2-2-0" });
   });
 });

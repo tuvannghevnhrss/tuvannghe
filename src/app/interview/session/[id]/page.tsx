@@ -8,6 +8,7 @@ import FocusBar from "@/components/interview/FocusBar";
 import { IdeaPanel, link, ListenButton, MicIcon, RecordingView, ReviewView, SelfCheckView, TypingView, type Attempt } from "@/components/interview/Practice";
 import { btn, Wrap } from "@/components/site/ui";
 import { GUIDES } from "@/lib/interview/guides";
+import { REVIEWS_PER_SESSION } from "@/lib/interview/limits";
 import { toAnswerReview } from "@/lib/interview/review";
 import { readSession, saveLocalInterviewResult, saveSession, type StoredSession } from "@/lib/interview/storage";
 import type { InterviewAnswerReview } from "@/lib/interview/types";
@@ -26,7 +27,7 @@ const OTHER_ERROR = { title: "Chưa mở được buổi luyện", text: "Bạn 
 
 const NOTICES: Record<string, string> = {
   NO_MIC: "Trang chưa dùng được micro. Bạn cho phép micro trong trình duyệt, hoặc gõ câu trả lời.",
-  REVIEW_LIMIT: "Buổi này đã góp ý đủ 30 lần. Bạn xem kết quả rồi mở buổi mới để luyện tiếp nhé.",
+  REVIEW_LIMIT: `Buổi này đã góp ý đủ ${REVIEWS_PER_SESSION} lần. Bạn xem kết quả rồi mở buổi mới để luyện tiếp nhé.`,
   NO_SPEECH: "Chưa nghe rõ câu trả lời. Bạn thử nói gần micro hơn, hoặc gõ câu trả lời.",
 };
 

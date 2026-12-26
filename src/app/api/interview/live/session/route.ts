@@ -2,13 +2,12 @@ import { MODULE_NAMES } from "@/lib/constants";
 import { requireInterviewUser } from "../../_lib/auth";
 import { checkModule, moduleDenied, tooManyDrafts } from "../../_lib/access";
 import { createInterviewSupabaseClient } from "../../_lib/supabase";
-import { aiErrorResponse, generateLiveQuestion, generateTTSAudio, JOB_TEXT_LIMIT, LIVE_TURNS } from "../../_lib/ai";
+import { aiErrorResponse, generateLiveQuestion, JOB_TEXT_LIMIT, LIVE_TURNS } from "../../_lib/ai";
+import { speakText, toVoice } from "../../_lib/speech";
 import { fallbackRoles, fallbackExperienceLevels, normalizeVietnameseInterviewLabel } from "../../_lib/data";
 
-const VALID_VOICES = ["alloy", "nova", "shimmer"] as const;
 const VALID_INTERVIEW_TYPES = ["behavioral", "technical", "mixed"] as const;
 
-type Voice = (typeof VALID_VOICES)[number];
 type InterviewType = (typeof VALID_INTERVIEW_TYPES)[number];
 
 export async function POST(req: Request) {
@@ -32,9 +31,7 @@ export async function POST(req: Request) {
   const interviewType: InterviewType = VALID_INTERVIEW_TYPES.includes(body?.interview_type)
     ? (body.interview_type as InterviewType)
     : "mixed";
-  const voice: Voice = VALID_VOICES.includes(body?.voice)
-    ? (body.voice as Voice)
-    : "shimmer";
+  const voice = toVoice(body?.voice);
   const totalTurns = LIVE_TURNS;
 
   // ── Resolve names passed from frontend ──────────────────────────────────
@@ -52,6 +49,8 @@ export async function POST(req: Request) {
 
   // ── Generate opener + TTS ────────────────────────────────────────────────
   // AI lỗi thì báo ngay, chưa mở buổi nào nên người dùng không mất lượt
+  const sessionId = crypto.randomUUID();
+  const meta = { route: "interview.live", userId, sessionId };
   const opener = await generateLiveQuestion({
     roleName,
     experienceLevelName,
@@ -63,17 +62,18 @@ export async function POST(req: Request) {
     turnNumber: 1,
     totalTurns,
     languageCode,
+    meta,
   }).catch((error: unknown) => aiErrorResponse(error) ?? Promise.reject(error));
   if (opener instanceof Response) return opener;
   const openerQuestion = opener.question;
 
-  const audioBuffer = await generateTTSAudio(openerQuestion, voice);
+  const audioBuffer = await speakText(openerQuestion, voice, meta);
 
   const turnPayload = {
     order: 0,
     question: openerQuestion,
     audio_base64: audioBuffer ? audioBuffer.toString("base64") : null,
-    audio_mime: "audio/mpeg",
+    audio_mime: "audio/wav",
   };
 
   const sessionMetaConfig = {
@@ -93,6 +93,7 @@ export async function POST(req: Request) {
     const { data: session, error: sessionError } = await supabase
       .from("interview_sessions_v2")
       .insert({
+        id: sessionId,
         user_id: userId,
         module_type: 3,
         role_id: null,

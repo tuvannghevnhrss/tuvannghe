@@ -16,6 +16,26 @@ function startOfMonthVN(): string {
   return new Date(monthStartVN.getTime() - VN_OFFSET_MS).toISOString();
 }
 
+const PAGE_SIZE = 1000;
+
+/** Supabase chỉ trả tối đa 1.000 dòng mỗi lần, nên phải đọc từng trang để tổng không bị thiếu. */
+async function readUsage<T>(columns: string, since: string): Promise<T[]> {
+  const supabase = createSupabaseAdminClient();
+  const rows: T[] = [];
+  for (;;) {
+    const { data, error } = await supabase
+      .from("ai_usage_logs")
+      .select(columns)
+      .gte("created_at", since)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(rows.length, rows.length + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...((data ?? []) as T[]));
+    if ((data?.length ?? 0) < PAGE_SIZE) return rows;
+  }
+}
+
 export type AiUsageSummary = {
   costToday: number;
   costMtd: number;
@@ -26,17 +46,10 @@ export type AiUsageSummary = {
 };
 
 export async function getAiUsageSummary(): Promise<AiUsageSummary> {
-  const supabase = createSupabaseAdminClient();
-  const todayStart = startOfTodayVN();
-  const monthStart = startOfMonthVN();
-
-  const [todayRes, mtdRes] = await Promise.all([
-    supabase.from("ai_usage_logs").select("cost_usd, route, model, status").gte("created_at", todayStart),
-    supabase.from("ai_usage_logs").select("cost_usd").gte("created_at", monthStart),
+  const [todayRows, mtdRows] = await Promise.all([
+    readUsage<{ cost_usd: number; route: string; model: string; status: string }>("cost_usd, route, model, status", startOfTodayVN()),
+    readUsage<{ cost_usd: number }>("cost_usd", startOfMonthVN()),
   ]);
-
-  const todayRows = (todayRes.data ?? []) as { cost_usd: number; route: string; model: string; status: string }[];
-  const mtdRows = (mtdRes.data ?? []) as { cost_usd: number }[];
 
   const byRouteMap = new Map<string, { cost: number; calls: number }>();
   const byModelMap = new Map<string, { cost: number; calls: number }>();
@@ -68,6 +81,39 @@ export async function getAiUsageSummary(): Promise<AiUsageSummary> {
       .map(([model, v]) => ({ model, ...v }))
       .sort((a, b) => b.cost - a.cost),
   };
+}
+
+type UsageRow = { cost_usd: number; route: string; user_id: string | null; session_id: string | null };
+
+/** Các tính năng tính chi phí theo lượt dùng; một lượt gồm mọi lời gọi AI của cùng một buổi. */
+const TURN_LABELS: Record<string, string> = {
+  "interview.trial": "Góp ý thử (cả buổi luyện thử)",
+  "interview.practice": "Luyện từng câu",
+  "interview.live": "Phỏng vấn thử với AI",
+  "interview.real": "Phỏng vấn như thật",
+  chat: "Chat (cả cuộc trò chuyện)",
+};
+
+export type TurnCost = { label: string; turns: number; average: number; highest: number };
+
+export function toTurnCosts(rows: UsageRow[]): TurnCost[] {
+  return Object.entries(TURN_LABELS).flatMap(([route, label]) => {
+    const turns = new Map<string, number>();
+    for (const row of rows) {
+      if (row.route !== route || !row.session_id) continue;
+      const key = `${row.user_id}:${row.session_id}`;
+      turns.set(key, (turns.get(key) ?? 0) + Number(row.cost_usd ?? 0));
+    }
+    const costs = [...turns.values()];
+    if (!costs.length) return [];
+    return [{ label, turns: costs.length, average: costs.reduce((sum, cost) => sum + cost, 0) / costs.length, highest: Math.max(...costs) }];
+  });
+}
+
+/** Chi phí mỗi lượt dùng trong 30 ngày gần nhất. */
+export async function getTurnCosts(): Promise<TurnCost[]> {
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  return toTurnCosts(await readUsage<UsageRow>("cost_usd, route, user_id, session_id", since));
 }
 
 export type RecentAiCall = {

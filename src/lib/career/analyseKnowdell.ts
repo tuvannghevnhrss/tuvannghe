@@ -1,4 +1,5 @@
 /** Gợi ý 5 nghề dạng thẻ ngắn từ kết quả Holland và các lựa chọn của người dùng. */
+import { CHAT_MODEL } from "@/lib/ai/models";
 import { createChatCompletion } from "@/lib/openai";
 import { parseCards, type Suggestion } from "@/lib/career/extras";
 import { HOLLAND_MAX, HOLLAND_NAMES, HOLLAND_TYPES, type HollandScore } from "@/lib/holland";
@@ -25,8 +26,9 @@ Viết giản dị, xưng "bạn". Không nêu mức lương, số liệu thị 
 export async function analyseKnowdell(choices: CareerChoices, userId: string): Promise<Suggestion[]> {
   const chat = await createChatCompletion(
     {
-      model: "gpt-4o-mini",
-      temperature: 0.7,
+      model: CHAT_MODEL,
+      reasoning_effort: "none",
+      max_completion_tokens: 4000,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: "Bạn là chuyên gia hướng nghiệp tại Việt Nam. Luôn trả về JSON hợp lệ." },
