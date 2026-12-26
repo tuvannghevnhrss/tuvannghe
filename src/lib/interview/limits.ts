@@ -5,3 +5,6 @@ export const REVIEWS_PER_SESSION = 15;
 export const ROOM_MINUTES = 15;
 /** Còn bấy nhiêu phút thì nhắc người phỏng vấn kết thúc. */
 export const ROOM_WRAP_UP_MINUTES = 2;
+
+/** Số lần quay lại (hoặc nói lại) một câu sau khi xong một buổi phỏng vấn thử, tính chung cả buổi. */
+export const RETAKES_PER_SESSION = 3;

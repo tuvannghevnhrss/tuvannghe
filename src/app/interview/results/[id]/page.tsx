@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { PartIcon, PartList, Transcript } from "@/components/interview/Practice";
+import { CameraIcon, PartIcon, PartList, Transcript } from "@/components/interview/Practice";
+import { SelfCheckForm, TakeActions, TakePlayer } from "@/components/interview/Takes";
 import { btn, Ticks, Wrap } from "@/components/site/ui";
-import { commonMissing, hasReview, isReady } from "@/lib/interview/review";
+import { commonMissing, hasReview, isReady, missingParts, weakest } from "@/lib/interview/review";
 import { readLocalInterviewResult } from "@/lib/interview/storage";
 import type { InterviewAnswerReview, InterviewResultPayload } from "@/lib/interview/types";
+import { deleteTake, KEPT_SESSIONS, listTakes, takesOf, updateTake, type Take } from "@/lib/interview/videos";
+import type { SelfCheck } from "@/lib/interview/selfCheck";
 
 type State = "loading" | "ready" | "not_found" | "auth_required" | "error";
 const action = "font-semibold text-brand-navy underline underline-offset-4";
@@ -19,8 +22,22 @@ const MESSAGES: Record<Exclude<State, "ready">, { title: string; text: string }>
   error: { title: "Chưa mở được kết quả", text: "Bạn thử lại sau ít phút nhé." },
 };
 
-function AnswerRow({ answer, retryHref }: { answer: InterviewAnswerReview; retryHref: string | null }) {
-  const [open, setOpen] = useState(false);
+type RowProps = {
+  answer: InterviewAnswerReview;
+  /** Phỏng vấn thử có số câu, vì trang nhắc "câu 2" */
+  number?: number;
+  retryHref: string | null;
+  /** Còn lần quay lại thì có đường dẫn */
+  retakeHref?: string | null;
+  takes?: Take[];
+  startOpen?: boolean;
+  onCheck: (take: Take, check: SelfCheck) => void;
+  onDelete: (take: Take) => void;
+};
+
+function AnswerRow({ answer, number, retryHref, retakeHref, takes = [], startOpen = false, onCheck, onDelete }: RowProps) {
+  const [open, setOpen] = useState(startOpen);
+  const take = takes.at(-1);
   const reviewed = hasReview(answer);
   const ready = isReady(answer);
   const summary = answer.headline ?? (answer.transcript ? "Chưa có góp ý vì hệ thống gặp lỗi" : "Chưa có câu trả lời được góp ý");
@@ -30,7 +47,10 @@ function AnswerRow({ answer, retryHref }: { answer: InterviewAnswerReview; retry
       <div className="grid items-center gap-x-7 gap-y-2 md:grid-cols-[1fr_1.05fr_210px]">
         <div className="flex gap-3">
           <PartIcon ok={ready} />
-          <b>{answer.question}</b>
+          <b>
+            {number && `${number}. `}
+            {answer.question}
+          </b>
         </div>
         <p className={reviewed ? "" : "text-muted"}>{summary}</p>
         <div className="flex gap-5 whitespace-nowrap md:justify-end">
@@ -47,8 +67,15 @@ function AnswerRow({ answer, retryHref }: { answer: InterviewAnswerReview; retry
         </div>
       </div>
       {open && (
-        <div className="mt-5 grid gap-7 lg:grid-cols-2">
+        <div className="mt-5 grid gap-7 lg:grid-cols-2 lg:gap-x-12">
           <div>
+            {take && (
+              <>
+                <TakePlayer key={take.id} take={take} label={`Video câu ${number}`} className="aspect-video" />
+                <TakeActions key={`tai-${take.id}`} take={take} name={`cau-${number}-lan-${takes.length}`} onDelete={() => onDelete(take)} />
+                <h3 className="mb-2 mt-6 font-bold">Bạn đã nói</h3>
+              </>
+            )}
             <Transcript review={answer} />
             {answer.improvedAnswer && (
               <>
@@ -57,7 +84,30 @@ function AnswerRow({ answer, retryHref }: { answer: InterviewAnswerReview; retry
               </>
             )}
           </div>
-          {answer.parts.length > 0 ? <PartList parts={answer.parts} /> : answer.tips.length > 0 && <Ticks items={answer.tips} />}
+          <div>
+            {take && answer.parts.length > 0 && <h3 className="mb-2 font-bold">AI góp ý nội dung</h3>}
+            {answer.parts.length > 0 ? <PartList parts={answer.parts} /> : answer.tips.length > 0 && <Ticks items={answer.tips} />}
+            {take && (
+              <>
+                <h3 className="mt-6 font-bold">Bạn tự xem tác phong</h3>
+                <p className="mb-3 text-muted">Thử xem một lượt tắt tiếng, bạn sẽ dễ nhận ra hơn.</p>
+                <SelfCheckForm value={take.check} onChange={(check) => onCheck(take, check)} />
+              </>
+            )}
+          </div>
+          {retakeHref && (
+            <p className="flex flex-col items-start gap-x-6 gap-y-3 sm:flex-row sm:items-center lg:col-span-2">
+              <Link href={retakeHref} className={ready ? btn.outline : btn.navy}>
+                <CameraIcon />
+                {take ? "Quay câu này lần nữa" : "Trả lời câu này lần nữa"}
+              </Link>
+              {takes.length > 1 && takes.at(-2)?.review && (
+                <Link href={`${retakeHref}&xem=so-sanh`} className={action}>
+                  So sánh với lần trước
+                </Link>
+              )}
+            </p>
+          )}
         </div>
       )}
     </li>
@@ -70,8 +120,12 @@ export default function InterviewResultPage() {
   const [isLocal, setIsLocal] = useState(false);
   const [state, setState] = useState<State>("loading");
 
+  const [takes, setTakes] = useState<Take[]>([]);
+
   const load = useCallback(async () => {
     setState("loading");
+    // Đọc video trước khi hiện trang, để mở sẵn đúng câu nên xem
+    setTakes(await listTakes(id).catch(() => []));
     // Kết quả luyện thử và phỏng vấn như thật chỉ nằm trên trình duyệt này
     const local = readLocalInterviewResult(id);
     setIsLocal(Boolean(local));
@@ -127,16 +181,35 @@ export default function InterviewResultPage() {
   const readyCount = answers.filter(isReady).length;
   const again = answers.map((answer, index) => ({ answer, index })).filter(({ answer }) => !isReady(answer));
   const missing = commonMissing(answers);
+  const isMock = result.moduleId === "module-2";
+  const retakes = result.retakesLeft ?? 0;
+  const first = isMock && takes.length ? weakest(answers) : -1;
   const sessionHref = result.moduleId === "module-1" && result.sessionId ? `/interview/session/${result.sessionId}` : null;
 
   const title = !reviewed.length ? "Chưa có góp ý cho buổi này" : again.length ? `${readyCount} trong ${answers.length} câu đã sẵn sàng` : `Cả ${answers.length} câu đã sẵn sàng`;
   const lead = !reviewed.length
     ? "Hệ thống gặp lỗi khi góp ý. Lời bạn đã nói vẫn xem lại được bên dưới."
-    : missing
+    : first >= 0
+      ? `Nên sửa câu ${first + 1} trước, vì câu này còn thiếu ${missingParts(answers[first]).length} ý.`
+      : missing
       ? `${missing.count} câu cùng thiếu một điều: ${missing.title.toLowerCase()}.`
       : again.length
         ? "Luyện lại các câu còn thiếu ý trước khi phỏng vấn thật."
         : "Bạn có thể thử cả buổi để quen với câu hỏi nối tiếp.";
+
+  const check = (take: Take, value: SelfCheck) => {
+    setTakes((all) => all.map((item) => (item.id === take.id ? { ...item, check: value } : item)));
+    updateTake(take.id, { check: value }).catch((error) => console.warn("self check not saved", error));
+  };
+  const remove = async (take: Take) => {
+    try {
+      await deleteTake(take.id);
+      setTakes((all) => all.filter((item) => item.id !== take.id));
+    } catch (error) {
+      console.error("delete video failed", error);
+      window.alert("Chưa xóa được video. Bạn thử lại nhé.");
+    }
+  };
 
   const wholeInterview = (primary: boolean) => (
     <Link key="whole" href="/interview/module-2" className={primary ? btn.navy : btn.outline}>
@@ -152,9 +225,25 @@ export default function InterviewResultPage() {
 
       <ul className="mt-8 border-b border-line">
         {answers.map((answer, index) => (
-          <AnswerRow key={index} answer={answer} retryHref={sessionHref && `${sessionHref}?cau=${index + 1}`} />
+          <AnswerRow
+            key={index}
+            answer={answer}
+            number={isMock ? index + 1 : undefined}
+            retryHref={sessionHref && `${sessionHref}?cau=${index + 1}`}
+            retakeHref={isMock && retakes > 0 && hasReview(answer) ? `/interview/live/${id}/retake?cau=${index + 1}` : null}
+            takes={takesOf(takes, index)}
+            startOpen={index === first}
+            onCheck={check}
+            onDelete={(take) => void remove(take)}
+          />
         ))}
       </ul>
+      {isMock && result.retakesLeft !== undefined && (
+        <p className="mt-5 text-muted">
+          {retakes > 0 ? `Bạn còn trả lời lại được ${retakes} lần trong buổi này, không trừ thêm lượt.` : "Bạn đã dùng hết số lần trả lời lại của buổi này."}
+          {takes.length > 0 && ` Video chỉ nằm trên trình duyệt này, giữ của ${KEPT_SESSIONS} buổi gần nhất, và có thể mất khi bạn xóa dữ liệu duyệt web. Muốn giữ lâu, bạn hãy tải về máy.`}
+        </p>
+      )}
 
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">
         {sessionHref && again.length > 0 ? (

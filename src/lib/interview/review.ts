@@ -59,3 +59,10 @@ export function commonMissing(answers: InterviewAnswerReview[]): { title: string
   const [top] = [...counts].sort((a, b) => b[1] - a[1]);
   return top && top[1] > 1 ? { title: top[0], count: top[1] } : null;
 }
+
+/** Câu nên sửa trước: thiếu nhiều ý nhất, bằng nhau thì câu hỏi trước. Mọi câu đã đủ ý thì trả về -1. */
+export function weakest(answers: InterviewAnswerReview[]): number {
+  const counts = answers.map((answer) => missingParts(answer).length);
+  const most = Math.max(0, ...counts);
+  return most ? counts.indexOf(most) : -1;
+}

@@ -33,6 +33,8 @@ const MAX_QUESTION = 600;
 const MAX_NAME = 80;
 /** Số câu của một buổi phỏng vấn thử */
 export const LIVE_TURNS = 6;
+/** Câu mở đầu là giới thiệu, câu cuối mời ứng viên hỏi lại, ở giữa là câu hỏi tiếp nối. */
+export const liveKindAt = (index: number): QuestionKind => (index === 0 ? "intro" : index === LIVE_TURNS - 1 ? "ask" : "general");
 
 /** Chuyển các lỗi trên thành phản hồi; lỗi khác trả về null để nơi gọi tự xử lý. */
 export function aiErrorResponse(error: unknown): Response | null {

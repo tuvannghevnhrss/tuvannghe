@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MicrophoneIcon, StopIcon } from "@heroicons/react/24/solid";
+import { MicrophoneIcon, StopIcon, VideoCameraIcon } from "@heroicons/react/24/solid";
 import { btn } from "@/components/site/ui";
 import { clock, inWords, lengthNote, type Guide } from "@/lib/interview/guides";
 import { gainedParts, isReady } from "@/lib/interview/review";
@@ -11,6 +11,7 @@ export const link = "font-semibold text-brand-navy underline underline-offset-4"
 const title = "text-balance text-[28px] font-extrabold leading-tight tracking-tight sm:text-[42px]";
 const TRACK_SECONDS = 120;
 
+export const CameraIcon = () => <VideoCameraIcon className="mr-2.5 h-5 w-5" aria-hidden />;
 export const MicIcon = () => <MicrophoneIcon className="mr-2.5 h-5 w-5" aria-hidden />;
 
 export function IdeaPanel({ guide }: { guide: Guide }) {
@@ -76,14 +77,15 @@ export function ListenButton({ text }: { text: string }) {
   );
 }
 
-export function RecordingView({ seconds, target, onStop, onRestart }: { seconds: number; target: Guide["target"]; onStop: () => void; onRestart: () => void }) {
+export function RecordingView({ seconds, target, filming = false, onStop, onRestart }: { seconds: number; target: Guide["target"]; filming?: boolean; onStop: () => void; onRestart: () => void }) {
   const at = (value: number) => `${Math.min(100, (100 * value) / TRACK_SECONDS)}%`;
   return (
     <div>
-      <p className="mt-8 font-bold text-red-700" role="status">
-        Đang ghi
+      {/* Khi quay, chữ này đã nằm trên hình của khách */}
+      <p className={filming ? "sr-only" : "mt-8 font-bold text-red-700"} role="status">
+        {filming ? "Đang quay" : "Đang ghi"}
       </p>
-      <p className="text-[80px] font-extrabold leading-none tracking-tighter tabular-nums sm:text-[108px]" role="timer">
+      <p className={`${filming ? "mt-7 " : ""}text-[80px] font-extrabold leading-none tracking-tighter tabular-nums sm:text-[108px]`} role="timer">
         {clock(seconds)}
       </p>
       <div className="relative mb-2 mt-7 h-4 overflow-hidden rounded-full bg-line" aria-hidden>
@@ -99,7 +101,7 @@ export function RecordingView({ seconds, target, onStop, onRestart }: { seconds:
           Tôi nói xong
         </button>
         <button type="button" onClick={onRestart} className={btn.outline}>
-          Ghi lại từ đầu
+          {filming ? "Ghi hình lại từ đầu" : "Ghi lại từ đầu"}
         </button>
       </div>
     </div>

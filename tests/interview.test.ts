@@ -16,17 +16,18 @@ function query(table: string) {
   let max = Infinity;
   let added: Row[] | null = null;
   const all = () => (tables[table] ??= []);
+  const read = (row: Row, key: string) => (key === "config->retakes->>rev" ? row.config?.retakes?.rev?.toString() : key.startsWith("config->>") ? row.config?.[key.slice(9)] : row[key]);
   const filter = (test: (row: Row) => boolean) => (filters.push(test), q);
   const q: Record<string, unknown> = {
     select: (_columns?: string, options?: { count?: string }) => ((count = Boolean(options?.count)), q),
     order: () => q,
     limit: (value: number) => ((max = value), q),
-    eq: (key: string, value: unknown) => filter((row) => (key === "config->>sessionId" ? row.config?.sessionId : row[key]) === value),
+    eq: (key: string, value: unknown) => filter((row) => read(row, key) === value),
     neq: (key: string, value: unknown) => filter((row) => row[key] !== value),
     gte: () => q,
     lte: (key: string, value: number) => filter((row) => row[key] <= value),
     in: (key: string, value: unknown[]) => filter((row) => value.includes(row[key])),
-    is: (key: string) => filter((row) => (key === "config->>closed" ? row.config?.closed : row[key]) == null),
+    is: (key: string) => filter((row) => read(row, key) == null),
     not: (key: string) => filter((row) => row[key] != null),
     single: () => ((single = true), q),
     maybeSingle: () => ((single = true), q),
@@ -119,11 +120,13 @@ import { parseFeedback } from "../src/app/api/interview/_lib/ai";
 import { createTrialSessionId, fallbackExperienceLevels, fallbackRoles, parseTrialSessionId } from "../src/app/api/interview/_lib/data";
 import { GET as progress } from "../src/app/api/interview/dashboard/route";
 import { POST as finishLive } from "../src/app/api/interview/live/[id]/complete/route";
+import { POST as retake } from "../src/app/api/interview/live/[id]/retake/route";
 import { POST as liveTurn } from "../src/app/api/interview/live/[id]/turn/route";
 import { POST as openLive } from "../src/app/api/interview/live/session/route";
 import { POST as finishReal } from "../src/app/api/interview/module-3/complete/route";
 import { POST as closeReal } from "../src/app/api/interview/module-3/close/route";
 import { POST as openReal } from "../src/app/api/interview/module-3/session/route";
+import { GET as openResult } from "../src/app/api/interview/results/[id]/route";
 import { POST as openSession } from "../src/app/api/interview/session/route";
 import { POST as answer } from "../src/app/api/interview/session/[id]/answers/route";
 import { POST as finishSession } from "../src/app/api/interview/session/[id]/complete/route";
@@ -212,6 +215,7 @@ describe("chưa đăng nhập", () => {
       form(answer, "bat-ky", fields),
       json(openLive, {}),
       form(liveTurn, "local-live-1", fields),
+      form(retake, "local-live-1", fields),
       json(finishLive, { turns: [{ question: "Q", transcript: TEXT }] }, "local-live-1"),
       json(openReal, {}),
       json(closeReal, {}),
@@ -378,6 +382,59 @@ describe("phỏng vấn thử", () => {
     expect((await json(finishLive, {}, id)).result_id).toBe(id);
     expect((await json(finishLive, {}, id)).result_id).toBe(id);
     expect(chat).toHaveBeenCalledTimes(calls + 6);
+  });
+
+  describe("trả lời lại một câu", () => {
+    const done = () => {
+      user = { id: "u" };
+      tables.interview_sessions_v2 = [{ id: "s", user_id: "u", module_type: 3, status: "completed", config: { voice: "coral" } }];
+      tables.interview_answers = [0, 1].map((index) => ({ id: `a${index}`, session_id: "s", answer_index: index, prompt_text: `Câu ${index}`, transcript: "cũ" }));
+      tables.interview_answer_feedback = [0, 1].map((index) => ({ answer_id: `a${index}`, score: 50 }));
+    };
+    const again = (fields = {}) => form(retake, "s", { answer_index: "1", audio: audio(), duration_seconds: "61", ...fields });
+    const result = async () => reply(await openResult(new Request("https://x.test"), { params: Promise.resolve({ id: "s" }) }));
+
+    it("cập nhật đúng câu, không thêm buổi; hết 3 lần thì không gọi AI nữa", async () => {
+      done();
+      expect((await result()).retakesLeft).toBe(3);
+      expect(await again()).toMatchObject({ status: 200, retakes_left: 2, review: { transcript: TEXT, seconds: 61, score: 75 } });
+      expect(tables.interview_answers.map((row) => row.transcript)).toEqual(["cũ", TEXT]);
+      expect(tables.interview_session_feedback[0].overall_score).toBe(63);
+      expect(tables.interview_sessions_v2).toMatchObject([{ status: "completed", config: { voice: "coral" } }]);
+      await again();
+      await again();
+      expect(await again()).toMatchObject({ status: 429, error: "RETAKE_LIMIT" });
+      expect(listen).toHaveBeenCalledTimes(3);
+      expect((await result()).retakesLeft).toBe(0);
+    });
+    it("gửi cùng lúc cũng không quá 3 lần", async () => {
+      done();
+      const statuses = (await Promise.all(Array.from({ length: 5 }, () => again()))).map((res) => res.status);
+      expect(statuses.filter((status) => status === 200).length).toBeLessThanOrEqual(3);
+      expect(listen.mock.calls.length).toBeLessThanOrEqual(3);
+    });
+    it("AI lỗi hoặc im lặng thì trả lại lần đó và giữ câu cũ, nhưng không gửi trống mãi được", async () => {
+      done();
+      chat.mockRejectedValueOnce(new Error("down"));
+      expect((await again()).status).toBe(503);
+      expect((await result()).retakesLeft).toBe(3);
+      expect(tables.interview_answers[1].transcript).toBe("cũ");
+      listen.mockResolvedValue({ text: "" });
+      const statuses = [];
+      for (let i = 0; i < 12; i += 1) statuses.push((await again()).status);
+      expect(statuses).toEqual([...Array(11).fill(422), 429]);
+    });
+    it("không nhận buổi của người khác, buổi chưa xong, câu không có hoặc thiếu tiếng", async () => {
+      done();
+      expect((await again({ answer_index: "5" })).status).toBe(400);
+      expect((await form(retake, "s", { audio: audio() })).status).toBe(400);
+      expect((await form(retake, "s", { answer_index: "1" })).status).toBe(400);
+      tables.interview_sessions_v2[0].status = "processing";
+      expect((await again()).status).toBe(409);
+      user = { id: "khac" };
+      expect((await again()).status).toBe(404);
+      expect(listen).not.toHaveBeenCalled();
+    });
   });
 });
 

@@ -10,6 +10,8 @@ export type LiveSession = {
   /** null: đã trả lời hết, chỉ còn chờ góp ý */
   turn: LiveTurn | null;
   answers: LiveAnswer[];
+  /** Khách chọn quay hình (true) hoặc chỉ ghi tiếng (false); chưa có là chưa hỏi */
+  camera?: boolean;
 };
 
 const key = (id: string) => `interview:live:${id}`;

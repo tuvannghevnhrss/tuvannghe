@@ -1,5 +1,4 @@
-import type { QuestionKind } from "@/lib/interview/guides";
-import { aiErrorResponse, createAnswerFeedback, LIVE_TURNS } from "../../../_lib/ai";
+import { aiErrorResponse, createAnswerFeedback, LIVE_TURNS, liveKindAt } from "../../../_lib/ai";
 import { requireInterviewUser } from "../../../_lib/auth";
 import { completeSession, saveAnswerFeedback } from "../../../_lib/feedbackStore";
 import { createInterviewSupabaseClient } from "../../../_lib/supabase";
@@ -7,16 +6,13 @@ import { createInterviewSupabaseClient } from "../../../_lib/supabase";
 
 type TurnEntry = { question: string; transcript: string };
 
-/** Câu mở đầu là giới thiệu, câu cuối mời ứng viên hỏi lại, ở giữa là câu hỏi tiếp nối. */
-const kindAt = (index: number): QuestionKind => (index === 0 ? "intro" : index === LIVE_TURNS - 1 ? "ask" : "general");
-
 /** Góp ý cả buổi. AI lỗi thì trả 503, câu trả lời vẫn còn để thử lại. */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id: sessionId } = await params;
     const user = await requireInterviewUser();
     const reviewAll = (turns: TurnEntry[], roleName: string, experienceLevelName: string) =>
-      Promise.all(turns.map((turn, index) => createAnswerFeedback({ question: turn.question, transcript: turn.transcript, kind: kindAt(index), roleName, experienceLevelName, meta: { route: "interview.live", userId: user.id, sessionId } })));
+      Promise.all(turns.map((turn, index) => createAnswerFeedback({ question: turn.question, transcript: turn.transcript, kind: liveKindAt(index), roleName, experienceLevelName, meta: { route: "interview.live", userId: user.id, sessionId } })));
 
     const db = createInterviewSupabaseClient();
     const { data: session, error: sessionError } = await db.from("interview_sessions_v2").select("id, status, config").eq("id", sessionId).eq("user_id", user.id).maybeSingle();

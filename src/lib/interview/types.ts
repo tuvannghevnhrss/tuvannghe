@@ -30,6 +30,8 @@ export type InterviewResultPayload = {
   level: string;
   createdAt?: string;
   answers?: InterviewAnswerReview[];
+  /** Phỏng vấn thử: còn được quay lại mấy lần; không có thì buổi này không quay lại được. */
+  retakesLeft?: number;
 };
 
 export type ProgressPayload = {

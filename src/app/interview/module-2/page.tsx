@@ -65,7 +65,7 @@ export default function MockInterviewSetupPage() {
     <InterviewSetup
       title="Phỏng vấn thử cả buổi"
       lead="Người phỏng vấn hỏi tiếp dựa trên điều bạn vừa nói, giống một buổi phỏng vấn thật."
-      steps={["Có 6 câu hỏi, khoảng 15 phút.", "Bạn nghe câu hỏi, rồi trả lời bằng giọng nói hoặc gõ.", "Câu sau hỏi tiếp từ câu trước.", "Góp ý từng câu được gom lại ở cuối buổi."]}
+      steps={["Có 6 câu hỏi, khoảng 15 phút.", "Bạn nghe câu hỏi, rồi trả lời bằng giọng nói hoặc gõ.", "Câu sau hỏi tiếp từ câu trước.", "Nếu muốn, bạn quay lại hình để tự xem. Video chỉ nằm trên máy bạn.", "Góp ý từng câu được gom lại ở cuối buổi."]}
       voices={VOICES}
       start="Bắt đầu phỏng vấn"
       starting="Đang chuẩn bị câu hỏi..."

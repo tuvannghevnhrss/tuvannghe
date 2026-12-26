@@ -3,6 +3,7 @@ import { toAnswerReview } from "@/lib/interview/review";
 import type { InterviewResultPayload } from "@/lib/interview/types";
 import { moduleIdFromDb } from "../../_lib/access";
 import { requireInterviewUser } from "../../_lib/auth";
+import { retakesLeft } from "../../_lib/retakes";
 import { loadReviews } from "../../_lib/reviews";
 import { sessionQuestions } from "../../_lib/sessionQuestions";
 import { createInterviewSupabaseClient } from "../../_lib/supabase";
@@ -14,7 +15,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     const db = createInterviewSupabaseClient();
     const { data: session, error } = await db
       .from("interview_sessions_v2")
-      .select("id, module_type, started_at, config")
+      .select("id, module_type, status, started_at, config")
       .eq("id", id)
       .eq("user_id", user.id)
       .maybeSingle();
@@ -38,6 +39,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       level: meta.experienceLevelName ?? "",
       createdAt: session.started_at,
       answers,
+      retakesLeft: moduleId === "module-2" && session.status === "completed" ? retakesLeft(session.config) : undefined,
     };
     return NextResponse.json(result);
   } catch (error) {

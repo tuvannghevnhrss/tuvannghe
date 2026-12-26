@@ -3,18 +3,23 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CameraSetup, WithSelfView } from "@/components/interview/Camera";
 import FocusBar from "@/components/interview/FocusBar";
-import { link, MicIcon, RecordingView, TypingView } from "@/components/interview/Practice";
+import { CameraIcon, link, MicIcon, RecordingView, TypingView } from "@/components/interview/Practice";
 import { btn, Wrap } from "@/components/site/ui";
 import { GUIDES } from "@/lib/interview/guides";
 import { readLive, saveLive, type LiveSession, type LiveTurn } from "@/lib/interview/live";
+import { cameraAlreadyAllowed, useCamera } from "@/lib/interview/useCamera";
 import { useRecorder, type Recording } from "@/lib/interview/useRecorder";
+import { saveTake } from "@/lib/interview/videos";
 
-type View = "ready" | "typing" | "working" | "failed" | "finishing" | "finish_failed";
+type View = "setup" | "ready" | "typing" | "working" | "failed" | "finishing" | "finish_failed";
 type Answer = { text: string } | Recording;
 
 const NO_MIC = "Trang chưa dùng được micro. Bạn cho phép micro trong trình duyệt, hoặc gõ câu trả lời.";
 const NO_SPEECH = "Chưa nghe rõ câu trả lời. Bạn thử nói gần micro hơn, hoặc gõ câu trả lời.";
+const VIDEO_NOT_SAVED = "Video của câu vừa rồi chưa lưu được, có thể máy đã hết chỗ. Buổi phỏng vấn vẫn tiếp tục bình thường.";
+const CAMERA_LOST = "Máy ảnh đang tắt nên các câu tiếp theo chỉ ghi tiếng.";
 const heading = "text-balance text-[27px] font-extrabold leading-tight tracking-tight sm:text-[38px]";
 
 /** Đọc câu hỏi bằng giọng đã tạo, nếu không có thì dùng giọng tiếng Việt của thiết bị. */
@@ -57,18 +62,27 @@ export default function LiveInterviewPage() {
   const [notice, setNotice] = useState("");
   const pending = useRef<Answer | null>(null);
   const { play, stop } = useQuestionVoice();
+  const camera = useCamera();
+  const { open: openCamera } = camera;
 
   useEffect(() => {
     const saved = readLive(id);
     if (!saved) return setMissing(true);
     setSession(saved);
-    if (!saved.turn) setView("finish_failed");
-  }, [id]);
+    if (!saved.turn) return setView("finish_failed");
+    if (saved.camera === undefined && !saved.answers.length) {
+      setView("setup");
+      void cameraAlreadyAllowed().then((allowed) => allowed && openCamera());
+    } else if (saved.camera) {
+      void openCamera(); // tải lại trang giữa buổi
+    }
+  }, [id, openCamera]);
 
   const turn = session?.turn ?? null;
+  const asked = view !== "setup";
   useEffect(() => {
-    if (turn) play(turn);
-  }, [turn, play]);
+    if (turn && asked) play(turn);
+  }, [turn, asked, play]);
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [turn, view]);
@@ -78,8 +92,16 @@ export default function LiveInterviewPage() {
     setSession(next);
   };
 
+  const begin = (withCamera: boolean) => {
+    if (!session) return;
+    if (!withCamera) camera.close();
+    update({ ...session, camera: withCamera });
+    setView("ready");
+  };
+
   const finish = async (current: LiveSession) => {
     recorder.cancel();
+    camera.close();
     stop();
     if (!current.answers.length) return router.push("/interview/module-2");
     setNotice("");
@@ -115,6 +137,13 @@ export default function LiveInterviewPage() {
 
       pending.current = null;
       setDraft("");
+      if ("video" in answer && answer.video) {
+        const take = { sessionId: id, index: session.turn.order, seconds: answer.seconds, video: answer.video };
+        await saveTake(take).catch((error) => {
+          console.warn("video not saved", error);
+          setNotice(VIDEO_NOT_SAVED);
+        });
+      }
       const next: LiveSession = {
         ...session,
         turn: json.next_turn,
@@ -142,7 +171,7 @@ export default function LiveInterviewPage() {
     stop();
     setNotice("");
     setView("ready");
-    if (!(await recorder.start())) setNotice(NO_MIC);
+    if (!(await recorder.start(camera.stream))) setNotice(NO_MIC);
   };
 
   /** AI chưa góp ý được: vẫn cho xem lại lời đã nói. */
@@ -174,6 +203,23 @@ export default function LiveInterviewPage() {
   const step = Math.min(answers.length + 1, totalTurns);
   const waiting = view === "working" || view === "finishing";
 
+  if (view === "setup")
+    return (
+      <>
+        <FocusBar step={0} total={0} done={[]}>
+          <Link href="/interview/module-2" className={link}>
+            Thoát
+          </Link>
+        </FocusBar>
+        <Wrap className="py-8 sm:py-12">
+          <CameraSetup camera={camera} onStart={begin} />
+        </Wrap>
+      </>
+    );
+
+  const filming = recorder.recording && Boolean(camera.stream);
+  const answering = Boolean(turn) && (view === "ready" || view === "typing");
+
   return (
     <>
       <FocusBar step={step} total={totalTurns} done={answers.map(() => true)}>
@@ -182,7 +228,15 @@ export default function LiveInterviewPage() {
         </button>
       </FocusBar>
       <Wrap className="py-8 sm:py-12">
-        <div className="mx-auto max-w-[820px]">
+        <WithSelfView stream={answering ? camera.stream : null} filming={filming}>
+          {answering && session.camera && camera.state === "failed" && (
+            <p role="alert" className="mb-6 rounded-xl bg-[#fff4cf] px-5 py-3.5 font-semibold">
+              {CAMERA_LOST}{" "}
+              <button type="button" onClick={() => void openCamera()} disabled={recorder.recording} className={link}>
+                Bật lại
+              </button>
+            </p>
+          )}
           {notice && (
             <p role="alert" className="mb-6 rounded-xl bg-[#fff4cf] px-5 py-3.5 font-semibold">
               {notice}
@@ -239,14 +293,14 @@ export default function LiveInterviewPage() {
               <p className="font-bold text-brand-navy">{last ? "Người phỏng vấn hỏi tiếp" : "Người phỏng vấn mở đầu"}</p>
               <h1 className={`mt-2 ${recorder.recording ? "text-xl font-bold sm:text-2xl" : heading}`}>{turn.question}</h1>
               {recorder.recording ? (
-                <RecordingView seconds={recorder.seconds} target={GUIDES.general.target} onStop={recorder.stop} onRestart={record} />
+                <RecordingView seconds={recorder.seconds} target={GUIDES.general.target} filming={filming} onStop={recorder.stop} onRestart={record} />
               ) : view === "typing" ? (
                 <TypingView submit="Gửi câu trả lời" value={draft} onChange={setDraft} onSend={() => void send({ text: draft })} onCancel={() => setView("ready")} />
               ) : (
                 <>
                   <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                     <button type="button" onClick={record} className={btn.navy}>
-                      <MicIcon />
+                      {camera.stream ? <CameraIcon /> : <MicIcon />}
                       Trả lời
                     </button>
                     <button type="button" onClick={() => play(turn)} className={btn.outline}>
@@ -261,7 +315,7 @@ export default function LiveInterviewPage() {
               <p className="mt-9 border-t border-line pt-5 text-muted">Góp ý được gom lại ở cuối buổi, để bạn giữ mạch nói như khi phỏng vấn thật.</p>
             </>
           )}
-        </div>
+        </WithSelfView>
       </Wrap>
     </>
   );
