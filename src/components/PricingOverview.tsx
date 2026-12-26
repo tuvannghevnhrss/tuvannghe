@@ -2,6 +2,7 @@ import Link from "next/link";
 import { btn, Faq, TextLink, Ticks, Wrap } from "@/components/site/ui";
 import { INTERVIEW_PACKAGES, MODULE_NAMES, PRICES } from "@/lib/constants";
 import { dong } from "@/lib/formatVND";
+import { ROOM_MINUTES } from "@/lib/interview/limits";
 import { UPGRADE_WINDOW_DAYS } from "@/lib/pricing";
 
 type Tab = "career" | "interview";
@@ -22,10 +23,10 @@ const NOTICE: Record<string, { title: string; text: string }> = {
 const sessions = (count: number | "unlimited") => (count === 0 ? "Không có" : count === "unlimited" ? "Không giới hạn" : `${count} buổi`);
 
 const ROWS = [
-  { label: MODULE_NAMES["module-1"], cells: INTERVIEW_PACKAGES.map((pkg) => sessions(pkg.limits.module1)) },
-  { label: MODULE_NAMES["module-2"], cells: INTERVIEW_PACKAGES.map((pkg) => sessions(pkg.limits.module2)) },
-  { label: MODULE_NAMES["module-3"], cells: INTERVIEW_PACKAGES.map((pkg) => sessions(pkg.limits.module3)) },
-  { label: "Tặng kèm hướng nghiệp", cells: INTERVIEW_PACKAGES.map((pkg) => pkg.limits.assessments) },
+  { label: MODULE_NAMES["module-1"], note: "Mỗi buổi 5 câu. Trả lời xong câu nào, AI góp ý câu đó để bạn nói lại.", cells: INTERVIEW_PACKAGES.map((pkg) => sessions(pkg.limits.module1)) },
+  { label: MODULE_NAMES["module-2"], note: "Mỗi buổi 6 câu. AI hỏi tiếp theo câu trả lời của bạn, góp ý ở cuối buổi.", cells: INTERVIEW_PACKAGES.map((pkg) => sessions(pkg.limits.module2)) },
+  { label: MODULE_NAMES["module-3"], note: `Nói chuyện liền mạch với AI, tối đa ${ROOM_MINUTES} phút mỗi buổi. Góp ý ở cuối buổi.`, cells: INTERVIEW_PACKAGES.map((pkg) => sessions(pkg.limits.module3)) },
+  { label: "Tặng kèm hướng nghiệp", note: "So sánh 3 nghề và lên kế hoạch 30 ngày để thử nghề.", cells: INTERVIEW_PACKAGES.map((pkg) => pkg.limits.assessments) },
 ];
 
 const faqs: Record<Tab, { q: string; a: string }[]> = {
@@ -94,6 +95,7 @@ function InterviewPlans() {
             <tr key={row.label}>
               <th scope="row" className="border-t border-line py-4 text-left font-semibold">
                 {row.label}
+                <span className="block max-w-[340px] text-[15px] font-normal text-muted">{row.note}</span>
               </th>
               {row.cells.map((cell, index) => (
                 <td key={index} className={`border-t border-line px-4 py-4 ${INTERVIEW_PACKAGES[index].popular ? "bg-brand-navy-soft" : ""}`}>
@@ -125,7 +127,10 @@ function InterviewPlans() {
             <dl className="my-5 divide-y divide-line">
               {ROWS.map((row) => (
                 <div key={row.label} className="flex justify-between gap-4 py-2.5">
-                  <dt>{row.label}</dt>
+                  <dt>
+                    <span className="font-semibold">{row.label}</span>
+                    <span className="block text-[15px] text-muted">{row.note}</span>
+                  </dt>
                   <dd className="shrink-0 font-bold">{row.cells[index]}</dd>
                 </div>
               ))}
