@@ -8,6 +8,7 @@ import {
   SignalIcon,
 } from "@heroicons/react/24/outline";
 import { saveLocalInterviewResult } from "@/lib/interview/storage";
+import { btn, Wrap } from "@/components/site/ui";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -43,8 +44,8 @@ type SessionConfig = {
 
 function AIAvatar({ speaking }: { speaking: boolean }) {
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-4 bg-gradient-to-br from-emerald-50 to-indigo-100">
-      <div className="relative flex h-28 w-28 items-center justify-center rounded-full bg-emerald-600 shadow-2xl shadow-emerald-300">
+    <div className="flex h-full w-full flex-col items-center justify-center gap-4 bg-gradient-to-br from-brand-navy-soft to-brand-navy-soft">
+      <div className="relative flex h-28 w-28 items-center justify-center rounded-full bg-brand-navy ">
         <svg
           viewBox="0 0 48 48"
           className="h-16 w-16 text-white"
@@ -63,11 +64,11 @@ function AIAvatar({ speaking }: { speaking: boolean }) {
 
       {/* Speaking animation */}
       {speaking && (
-        <div className="flex items-end gap-1" aria-label="AI đang nói">
+        <div className="flex items-end gap-1" aria-label="Người phỏng vấn đang nói">
           {[0, 1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="w-1.5 rounded-full bg-emerald-500"
+              className="w-1.5 rounded-full bg-brand-navy"
               style={{
                 height: `${8 + ((i % 3) + 1) * 6}px`,
                 animation: "waveBar 0.8s ease-in-out infinite",
@@ -89,7 +90,7 @@ const STATUS_LABEL: Record<SessionStatus, string> = {
   init: "Khởi tạo...",
   connecting: "Đang kết nối...",
   connected: "Đang chờ",
-  ai_speaking: "AI đang nói",
+  ai_speaking: "Người phỏng vấn đang nói",
   user_speaking: "Bạn đang nói",
   ending: "Đang xử lý...",
   ended: "Kết thúc",
@@ -104,6 +105,7 @@ export default function Module3LivePage() {
   const [isMuted, setIsMuted] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [reviewFailed, setReviewFailed] = useState(false);
   const [config, setConfig] = useState<SessionConfig | null>(null);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -263,8 +265,8 @@ export default function Module3LivePage() {
         err instanceof Error && err.message === "CAMERA_MIC_DENIED";
       setError(
         isPermission
-          ? "Trình duyệt cần quyền truy cập camera và microphone. Hãy cho phép và thử lại."
-          : "Không thể kết nối phỏng vấn. Kiểm tra kết nối mạng và thử lại."
+          ? "Trang cần quyền dùng máy ảnh và micro. Bạn cho phép trong trình duyệt rồi vào lại phòng nhé."
+          : "Hệ thống đang gặp lỗi nên chưa mở được phòng. Bạn thử lại sau ít phút nhé."
       );
       setStatus("error");
     }
@@ -374,7 +376,8 @@ export default function Module3LivePage() {
   }, []);
 
   const endInterview = useCallback(async () => {
-    if (status === "ending" || status === "ended") return;
+    if (status === "ended") return;
+    setReviewFailed(false);
     setStatus("ending");
 
     pcRef.current?.close();
@@ -409,11 +412,15 @@ export default function Module3LivePage() {
         saveLocalInterviewResult(result);
         setStatus("ended");
         router.push(`/interview/results/${sid}`);
-      } else {
+      } else if (res.status === 400) {
+        // Chưa có câu trả lời nào đủ dài để góp ý
         router.push("/interview/module-3");
+      } else {
+        throw new Error("COMPLETE_FAILED");
       }
-    } catch {
-      router.push("/interview/module-3");
+    } catch (reviewError) {
+      console.error("real interview review failed", reviewError);
+      setReviewFailed(true); // lời hai bên vẫn còn trên trang để gửi lại
     }
   }, [status, config, router]);
 
@@ -436,15 +443,15 @@ export default function Module3LivePage() {
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
         <div className="rounded-[24px] border border-red-200 bg-red-50 px-8 py-6">
           <p className="text-lg font-semibold text-red-700">
-            Không thể kết nối
+            Chưa mở được phòng phỏng vấn
           </p>
           <p className="mt-2 text-sm text-red-600">{error}</p>
         </div>
         <button
           onClick={() => router.push("/interview/module-3")}
-          className="rounded-[20px] bg-emerald-600 px-6 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
+          className="rounded-[20px] bg-brand-navy px-6 py-3 text-sm font-semibold text-white hover:bg-[#182750]"
         >
-          Quay lại cấu hình
+          Quay lại
         </button>
       </div>
     );
@@ -462,19 +469,20 @@ export default function Module3LivePage() {
         }
       `}</style>
 
-      <div className="flex flex-col gap-5">
+      <Wrap className="flex flex-col gap-5 py-6">
+        {reviewFailed && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[#fff4cf] px-5 py-4">
+            <p className="font-semibold">Chưa góp ý được buổi này vì hệ thống đang lỗi. Lời của hai bên vẫn còn ở trang này.</p>
+            <button type="button" onClick={() => void endInterview()} className={btn.navy}>
+              Thử lại
+            </button>
+          </div>
+        )}
         {/* Header bar */}
-        <div className="flex items-center justify-between rounded-[24px] border border-white/70 bg-white/85 px-6 py-4 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
+        <div className="flex items-center justify-between rounded-[24px] border border-line bg-white px-6 py-4">
           <div className="flex items-center gap-3">
-            <SignalIcon className="h-5 w-5 text-emerald-600" />
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-500">
-                Phỏng vấn như thật
-              </p>
-              <p className="text-base font-semibold text-slate-900">
-                Phỏng vấn Real-time
-              </p>
-            </div>
+            <SignalIcon className="h-5 w-5 text-brand-navy" />
+            <h1 className="text-lg font-bold">Phỏng vấn như thật</h1>
           </div>
 
           <div className="flex items-center gap-4">
@@ -499,9 +507,9 @@ export default function Module3LivePage() {
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   status === "ai_speaking"
-                    ? "animate-pulse bg-emerald-500"
+                    ? "animate-pulse bg-brand-navy"
                     : status === "user_speaking"
-                      ? "animate-pulse bg-emerald-500"
+                      ? "animate-pulse bg-brand-navy"
                       : status === "connecting"
                         ? "animate-pulse bg-amber-500"
                         : "bg-slate-400"
@@ -516,13 +524,13 @@ export default function Module3LivePage() {
         <div className="grid gap-5 lg:grid-cols-2">
           {/* AI Avatar panel */}
           <div
-            className="relative overflow-hidden rounded-[28px] border border-white/70 shadow-[0_18px_60px_rgba(15,23,42,0.08)]"
+            className="relative overflow-hidden rounded-[28px] border border-white/70"
             style={{ aspectRatio: "16/9" }}
           >
             <AIAvatar speaking={status === "ai_speaking"} />
             <div className="absolute bottom-4 left-4 rounded-xl bg-black/50 px-3 py-1.5 backdrop-blur-sm">
               <p className="text-sm font-semibold text-white">
-                Alex — HR Interviewer
+                Alex, người phỏng vấn
               </p>
               <p className="text-xs text-white/70">
                 {status === "ai_speaking" ? "● Đang nói..." : "● Đang nghe"}
@@ -532,7 +540,7 @@ export default function Module3LivePage() {
 
           {/* User webcam panel */}
           <div
-            className="relative overflow-hidden rounded-[28px] border border-slate-800 bg-slate-900 shadow-[0_18px_60px_rgba(15,23,42,0.08)]"
+            className="relative overflow-hidden rounded-[28px] border border-slate-800 bg-slate-900"
             style={{ aspectRatio: "16/9" }}
           >
             <video
@@ -548,17 +556,17 @@ export default function Module3LivePage() {
               <div className="absolute inset-0 flex items-center justify-center bg-slate-900/80">
                 <div className="text-center text-white">
                   <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  <p className="mt-3 text-sm">Đang kết nối camera...</p>
+                  <p className="mt-3 text-sm">Đang mở máy ảnh...</p>
                 </div>
               </div>
             )}
 
             {/* Ending overlay */}
-            {status === "ending" && (
+            {status === "ending" && !reviewFailed && (
               <div className="absolute inset-0 flex items-center justify-center bg-slate-900/80">
                 <div className="text-center text-white">
                   <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  <p className="mt-3 text-sm">Đang tổng hợp kết quả...</p>
+                  <p className="mt-3 text-sm">Đang gom góp ý cho cả buổi...</p>
                 </div>
               </div>
             )}
@@ -567,24 +575,24 @@ export default function Module3LivePage() {
               <p className="text-sm font-semibold text-white">Bạn</p>
               <p className="text-xs text-white/70">
                 {isMuted
-                  ? "● Mic tắt"
+                  ? "● Micro tắt"
                   : status === "user_speaking"
                     ? "● Đang nói..."
-                    : "● Mic bật"}
+                    : "● Micro bật"}
               </p>
             </div>
           </div>
         </div>
 
         {/* Real-time transcript */}
-        <div className="rounded-[28px] border border-white/70 bg-white/85 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
+        <div className="rounded-[28px] border border-line bg-white">
           <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
             <p className="text-sm font-semibold text-slate-700">
-              Transcript thời gian thực
+              Lời của hai bên
             </p>
             {transcript.length > 0 && (
               <span className="text-xs text-slate-400">
-                {transcript.length} tin nhắn
+                {transcript.length} lượt nói
               </span>
             )}
           </div>
@@ -593,8 +601,8 @@ export default function Module3LivePage() {
             {transcript.length === 0 ? (
               <p className="text-sm italic text-slate-400">
                 {status === "connecting"
-                  ? "Đang kết nối với AI phỏng vấn viên..."
-                  : "Transcript sẽ xuất hiện ở đây khi cuộc trò chuyện bắt đầu."}
+                  ? "Đang mở phòng..."
+                  : "Lời của bạn và người phỏng vấn sẽ hiện ở đây."}
               </p>
             ) : (
               <div className="space-y-3">
@@ -608,14 +616,14 @@ export default function Module3LivePage() {
                     <div
                       className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-6 ${
                         entry.role === "ai"
-                          ? "bg-emerald-50 text-slate-800"
+                          ? "bg-brand-navy-soft text-slate-800"
                           : "bg-slate-100 text-slate-800"
                       } ${!entry.final ? "opacity-70" : ""}`}
                     >
                       <span
                         className={`mr-1.5 text-xs font-semibold ${
                           entry.role === "ai"
-                            ? "text-emerald-500"
+                            ? "text-brand-navy"
                             : "text-slate-400"
                         }`}
                       >
@@ -637,7 +645,7 @@ export default function Module3LivePage() {
         </div>
 
         {/* Controls */}
-        <div className="flex items-center justify-center gap-4 rounded-[24px] border border-white/70 bg-white/85 px-6 py-5 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
+        <div className="flex items-center justify-center gap-4 rounded-[24px] border border-line bg-white px-6 py-5">
           <button
             type="button"
             onClick={toggleMute}
@@ -649,7 +657,7 @@ export default function Module3LivePage() {
             }`}
           >
             <MicrophoneIcon className="h-4 w-4" />
-            {isMuted ? "Bật mic" : "Tắt mic"}
+            {isMuted ? "Bật micro" : "Tắt micro"}
           </button>
 
           <button
@@ -666,7 +674,7 @@ export default function Module3LivePage() {
             {status === "ending" ? "Đang xử lý..." : "Kết thúc phỏng vấn"}
           </button>
         </div>
-      </div>
+      </Wrap>
     </>
   );
 }

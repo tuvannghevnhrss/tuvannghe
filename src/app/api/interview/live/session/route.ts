@@ -1,28 +1,33 @@
 import { MODULE_NAMES } from "@/lib/constants";
 import { requireInterviewUser } from "../../_lib/auth";
-import { checkModule, moduleDenied } from "../../_lib/access";
+import { checkModule, moduleDenied, tooManyDrafts } from "../../_lib/access";
 import { createInterviewSupabaseClient } from "../../_lib/supabase";
-import { generateLiveQuestion, generateTTSAudio } from "../../_lib/ai";
+import { aiErrorResponse, generateLiveQuestion, generateTTSAudio, JOB_TEXT_LIMIT, LIVE_TURNS } from "../../_lib/ai";
 import { fallbackRoles, fallbackExperienceLevels, normalizeVietnameseInterviewLabel } from "../../_lib/data";
 
-const DEFAULT_TOTAL_TURNS = 6;
 const VALID_VOICES = ["alloy", "nova", "shimmer"] as const;
 const VALID_INTERVIEW_TYPES = ["behavioral", "technical", "mixed"] as const;
 
 type Voice = (typeof VALID_VOICES)[number];
 type InterviewType = (typeof VALID_INTERVIEW_TYPES)[number];
 
-function localSessionId() {
-  return `local-live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
 export async function POST(req: Request) {
+  const user = await requireInterviewUser().catch(() => null);
+  if (!user) return Response.json({ error: "AUTH_REQUIRED" }, { status: 401 });
+  const userId = user.id;
+  const access = await checkModule(userId, "module2");
+  if (access !== "ok") return moduleDenied(access, MODULE_NAMES["module-2"]);
+  if (await tooManyDrafts(userId, "module2")) return Response.json({ error: "TOO_MANY_DRAFTS" }, { status: 429 });
+
   const body = await req.json().catch(() => ({}));
 
   // Accept string (UUID) or number IDs — never force Number() conversion
   const roleId = body?.role_id ?? null;
   const experienceLevelId = body?.experience_level_id ?? null;
-  const jobTitle = String(body?.job_title ?? "").trim() || null;
+  const text = (value: unknown, max: number) => String(value ?? "").trim().slice(0, max) || null;
+  const jobTitle = text(body?.job_title, 80);
+  const jobDescription = text(body?.job_description, JOB_TEXT_LIMIT);
+  const candidateSummary = text(body?.candidate_summary, JOB_TEXT_LIMIT);
   const languageCode = String(body?.language_code ?? "vi").trim();
   const interviewType: InterviewType = VALID_INTERVIEW_TYPES.includes(body?.interview_type)
     ? (body.interview_type as InterviewType)
@@ -30,7 +35,7 @@ export async function POST(req: Request) {
   const voice: Voice = VALID_VOICES.includes(body?.voice)
     ? (body.voice as Voice)
     : "shimmer";
-  const totalTurns = DEFAULT_TOTAL_TURNS;
+  const totalTurns = LIVE_TURNS;
 
   // ── Resolve names passed from frontend ──────────────────────────────────
   // Frontend now sends roleName + experienceLevelName directly in body
@@ -45,33 +50,22 @@ export async function POST(req: Request) {
     "Unknown"
   );
 
-  // ── Attempt auth — fall back to local mode if not logged in ─────────────
-  let userId: string | null = null;
-  try {
-    const user = await requireInterviewUser();
-    userId = user.id;
-  } catch {
-    // Not logged in → local mode
-  }
-
-  // ── Access control (only when authenticated) ─────────────────────────────
-  if (userId) {
-    const access = await checkModule(userId, "module2");
-    if (access !== "ok") return moduleDenied(access, MODULE_NAMES["module-2"]);
-  }
-
   // ── Generate opener + TTS ────────────────────────────────────────────────
-  const { question: openerQuestion } = await generateLiveQuestion({
+  // AI lỗi thì báo ngay, chưa mở buổi nào nên người dùng không mất lượt
+  const opener = await generateLiveQuestion({
     roleName,
     experienceLevelName,
     jobTitle: jobTitle ?? undefined,
-    jobDescription: body?.job_description ?? undefined,
+    jobDescription: jobDescription ?? undefined,
+    candidateSummary: candidateSummary ?? undefined,
     interviewType,
     conversationHistory: [],
     turnNumber: 1,
     totalTurns,
     languageCode,
-  });
+  }).catch((error: unknown) => aiErrorResponse(error) ?? Promise.reject(error));
+  if (opener instanceof Response) return opener;
+  const openerQuestion = opener.question;
 
   const audioBuffer = await generateTTSAudio(openerQuestion, voice);
 
@@ -89,18 +83,7 @@ export async function POST(req: Request) {
     experienceLevelId,
   };
 
-  // ── Local mode: skip DB ──────────────────────────────────────────────────
-  if (!userId) {
-    return Response.json({
-      session_id: localSessionId(),
-      local_mode: true,
-      turn: turnPayload,
-      total_turns: totalTurns,
-      meta: { roleName, experienceLevelName, interviewType, voice, totalTurns, languageCode },
-    });
-  }
-
-  // ── Authenticated mode: write to DB ─────────────────────────────────────
+  // ── Write to DB ─────────────────────────────────────
   try {
     const supabase = createInterviewSupabaseClient();
 
@@ -123,8 +106,8 @@ export async function POST(req: Request) {
           totalTurns,
           interviewType,
           voice,
-          jobDescription: body?.job_description ?? null,
-          candidateSummary: body?.candidate_summary ?? null,
+          jobDescription,
+          candidateSummary,
         },
       })
       .select()
@@ -143,19 +126,11 @@ export async function POST(req: Request) {
 
     return Response.json({
       session_id: session.id,
-      local_mode: false,
       turn: turnPayload,
       total_turns: totalTurns,
     });
   } catch (error) {
     console.error("POST /api/interview/live/session DB error:", error);
-    // Fallback to local mode rather than hard error
-    return Response.json({
-      session_id: localSessionId(),
-      local_mode: true,
-      turn: turnPayload,
-      total_turns: totalTurns,
-      meta: { roleName, experienceLevelName, interviewType, voice, totalTurns, languageCode },
-    });
+    return Response.json({ error: "SESSION_CREATE_FAILED" }, { status: 500 });
   }
 }

@@ -1,161 +1,54 @@
+import type { QuestionKind } from "@/lib/interview/guides";
+import { aiErrorResponse, createAnswerFeedback, LIVE_TURNS } from "../../../_lib/ai";
 import { requireInterviewUser } from "../../../_lib/auth";
+import { completeSession, saveAnswerFeedback } from "../../../_lib/feedbackStore";
 import { createInterviewSupabaseClient } from "../../../_lib/supabase";
-import { createSessionFeedback, createTurnFeedback } from "../../../_lib/ai";
 
-const LOCAL_PREFIX = "local-live-";
 
-type TurnEntry = {
-  question: string;
-  transcript: string;
-  duration_seconds?: number;
-};
+type TurnEntry = { question: string; transcript: string };
 
-export async function POST(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id: sessionId } = await params;
-  const isLocal = sessionId.startsWith(LOCAL_PREFIX);
+/** Câu mở đầu là giới thiệu, câu cuối mời ứng viên hỏi lại, ở giữa là câu hỏi tiếp nối. */
+const kindAt = (index: number): QuestionKind => (index === 0 ? "intro" : index === LIVE_TURNS - 1 ? "ask" : "general");
 
-  const body = await req.json().catch(() => ({}));
-  const turns: TurnEntry[] = Array.isArray(body?.turns) ? body.turns : [];
-  const languageCode: string = body?.language_code ?? "vi";
-  const roleName: string = body?.role_name ?? "Unknown";
-  const experienceLevelName: string = body?.experience_level_name ?? "Unknown";
-
-  // Run session feedback + per-turn feedback in parallel
-  async function runAllFeedback(
-    role: string,
-    expLevel: string,
-    lang: string,
-    turnList: TurnEntry[]
-  ) {
-    const feedbackInput = turnList.map((t) => ({
-      question: t.question,
-      transcript: t.transcript,
-      score: null,
-    }));
-
-    const [sessionFeedback, ...turnFeedbacks] = await Promise.all([
-      createSessionFeedback({ roleName: role, experienceLevelName: expLevel, languageCode: lang, answers: feedbackInput }),
-      ...turnList.map((t) =>
-        createTurnFeedback({
-          question: t.question,
-          transcript: t.transcript,
-          durationSeconds: t.duration_seconds ?? 0,
-          languageCode: lang,
-        })
-      ),
-    ]);
-
-    return { sessionFeedback, turnFeedbacks };
-  }
-
-  // ── LOCAL MODE ───────────────────────────────────────────────────────────
-  if (isLocal) {
-    const { sessionFeedback, turnFeedbacks } = await runAllFeedback(
-      roleName,
-      experienceLevelName,
-      languageCode,
-      turns
-    );
-
-    const result = {
-      id: sessionId,
-      moduleId: "module-2" as const,
-      role: roleName,
-      level: experienceLevelName,
-      createdAt: new Date().toISOString(),
-      overallScore: sessionFeedback.overall_score,
-      communicationScore: sessionFeedback.communication_score,
-      contentScore: sessionFeedback.content_score,
-      confidenceScore: sessionFeedback.confidence_score,
-      strengths: [] as string[],
-      weaknesses: [] as string[],
-      suggestions: [sessionFeedback.improvement_plan],
-      transcriptPreview: turns[0]?.transcript?.slice(0, 200) ?? "",
-      turnFeedbacks,
-    };
-
-    return Response.json({ result_id: sessionId, local_mode: true, result });
-  }
-
-  // ── AUTHENTICATED MODE ───────────────────────────────────────────────────
+/** Góp ý cả buổi. AI lỗi thì trả 503, câu trả lời vẫn còn để thử lại. */
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id: sessionId } = await params;
+    const reviewAll = (turns: TurnEntry[], roleName: string, experienceLevelName: string) =>
+      Promise.all(turns.map((turn, index) => createAnswerFeedback({ question: turn.question, transcript: turn.transcript, kind: kindAt(index), roleName, experienceLevelName })));
+
     const user = await requireInterviewUser();
-    const supabase = createInterviewSupabaseClient();
+    const db = createInterviewSupabaseClient();
+    const { data: session, error: sessionError } = await db.from("interview_sessions_v2").select("id, status, config").eq("id", sessionId).eq("user_id", user.id).maybeSingle();
+    if (sessionError) throw sessionError;
+    if (!session) return Response.json({ error: "SESSION_NOT_FOUND" }, { status: 404 });
+    // Đã góp ý rồi thì mở lại kết quả cũ, không gọi AI lần nữa
+    if (session.status === "completed") return Response.json({ result_id: sessionId });
 
-    const { data: session, error: sessionError } = await supabase
-      .from("interview_sessions_v2")
-      .select("*")
-      .eq("id", sessionId)
-      .eq("user_id", user.id)
-      .single();
+    const { data: rows, error: rowsError } = await db
+      .from("interview_answers")
+      .select("id, prompt_text, transcript")
+      .eq("session_id", sessionId)
+      .not("transcript", "is", null)
+      .order("answer_index", { ascending: true })
+      .limit(LIVE_TURNS);
+    if (rowsError) throw rowsError;
+    if (!rows?.length) return Response.json({ error: "NO_ANSWERS" }, { status: 400 });
 
-    if (sessionError || !session) {
-      return Response.json({ error: "SESSION_NOT_FOUND" }, { status: 404 });
-    }
-
-    const sessionMeta = session.config?.session_meta ?? {};
-    const dbRoleName: string = sessionMeta.roleName ?? roleName ?? "Unknown";
-    const dbExperienceLevelName: string = sessionMeta.experienceLevelName ?? experienceLevelName ?? "Unknown";
-    const lang = session.language_code ?? languageCode ?? "vi";
-
-    // Use client-supplied turns if provided, otherwise load from DB
-    let turnList = turns;
-    if (turnList.length === 0) {
-      const { data: answers } = await supabase
-        .from("interview_answers")
-        .select("answer_index, prompt_text, transcript, duration_seconds")
-        .eq("session_id", sessionId)
-        .not("transcript", "is", null)
-        .order("answer_index", { ascending: true });
-
-      turnList = (answers ?? []).map(
-        (a: { prompt_text: string | null; transcript: string | null; duration_seconds: number | null }) => ({
-          question: a.prompt_text ?? "",
-          transcript: a.transcript ?? "",
-          duration_seconds: a.duration_seconds ?? 0,
-        })
-      );
-    }
-
-    const { sessionFeedback, turnFeedbacks } = await runAllFeedback(
-      dbRoleName,
-      dbExperienceLevelName,
-      lang,
-      turnList
+    const meta = session.config?.session_meta ?? {};
+    const feedback = await reviewAll(
+      rows.map((row) => ({ question: row.prompt_text ?? "", transcript: row.transcript ?? "" })),
+      meta.roleName ?? "",
+      meta.experienceLevelName ?? ""
     );
-
-    await supabase.from("interview_session_feedback").upsert({
-      session_id: sessionId,
-      overall_score: sessionFeedback.overall_score,
-      communication_score: sessionFeedback.communication_score,
-      content_score: sessionFeedback.content_score,
-      confidence_score: sessionFeedback.confidence_score,
-      summary: sessionFeedback.summary,
-      improvement_plan: sessionFeedback.improvement_plan,
-      raw_ai_json: {
-        session: sessionFeedback.raw_ai_json,
-        turns: turnFeedbacks,
-      },
-    });
-
-    await supabase
-      .from("interview_sessions_v2")
-      .update({ status: "completed", ended_at: new Date().toISOString() })
-      .eq("id", sessionId);
-
-    return Response.json({
-      result_id: sessionId,
-      local_mode: false,
-      turn_feedbacks: turnFeedbacks,
-    });
+    for (const [index, row] of rows.entries()) await saveAnswerFeedback(db, row.id, feedback[index]);
+    await completeSession(db, sessionId, feedback.map((item) => item.score));
+    return Response.json({ result_id: sessionId });
   } catch (error) {
+    const known = aiErrorResponse(error);
+    if (known) return known;
+    if (error instanceof Error && error.message === "AUTH_REQUIRED") return Response.json({ error: "AUTH_REQUIRED" }, { status: 401 });
     console.error("POST /api/interview/live/[id]/complete:", error);
-    if (error instanceof Error && error.message === "AUTH_REQUIRED") {
-      return Response.json({ error: "AUTH_REQUIRED" }, { status: 401 });
-    }
     return Response.json({ error: "COMPLETE_FAILED" }, { status: 500 });
   }
 }

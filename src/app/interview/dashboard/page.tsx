@@ -1,410 +1,177 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import {
-  ArrowTrendingUpIcon,
-  ChartBarIcon,
-  ClockIcon,
-} from "@heroicons/react/24/outline";
-import InterviewPageHeader from "@/components/interview/InterviewPageHeader";
-import { listLocalInterviewDrafts } from "@/lib/interview/storage";
-import type {
-  InterviewDashboardStat,
-  InterviewHistoryItem,
-  InterviewInsight,
-} from "@/lib/interview/types";
+import { useCallback, useEffect, useState } from "react";
+import type { AccessInfo } from "@/app/api/interview/_lib/access";
+import { btn, Wrap } from "@/components/site/ui";
+import { MODULE_NAMES } from "@/lib/constants";
+import { isReady } from "@/lib/interview/review";
+import { listLocalInterviewResults } from "@/lib/interview/storage";
+import type { InterviewResultPayload, ProgressPayload } from "@/lib/interview/types";
 
-type SessionStatus = "draft" | "recording" | "processing" | "completed" | "failed";
+type State = "loading" | "ready" | "guest" | "error";
+const link = "font-semibold text-brand-navy underline underline-offset-4";
+const day = (value?: string) => (value ? new Date(value).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }).replace("-", "/") : "");
 
-type DashboardPayload = {
-  stats: InterviewDashboardStat[];
-  recentSessions: Array<{
-    id: string;
-    moduleId: string;
-    role: string;
-    level: string;
-    score: number;
-    status: SessionStatus;
-    createdAt: string;
-  }>;
-  insights: InterviewInsight[];
-};
+type SessionLine = { id: string; href: string; action: string; date: string; text: string; at: string };
 
-const moduleLabel: Record<string, string> = {
-  "module-1": "Luyện từng câu",
-  "module-2": "Phỏng vấn thử với AI",
-  "module-3": "Phỏng vấn như thật",
-};
-
-// Nhãn hiển thị cho người dùng cuối — không bao giờ lộ trạng thái kỹ thuật
-// thô (recording/processing/draft) ra UI, kể cả khi backend thêm trạng thái
-// mới trong tương lai (fallback "Không xác định" thay vì in thẳng session.status).
-const statusLabel: Record<SessionStatus, string> = {
-  draft: "Đang thực hiện",
-  recording: "Đang thực hiện",
-  processing: "Đang phân tích",
-  completed: "Hoàn tất",
-  failed: "Phân tích thất bại",
-};
-
-function isKnownStatus(status: string): status is SessionStatus {
-  return status in statusLabel;
-}
-
-function formatDate(value?: string) {
-  if (!value) return "Mới lưu";
-  return new Date(value).toLocaleString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatShortDate(value?: string) {
-  if (!value) return "";
-  return new Date(value).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
-}
-
-type LoadState = "loading" | "ready" | "auth_required" | "error";
-
-export default function InterviewProgressPage() {
-  const [payload, setPayload] = useState<DashboardPayload | null>(null);
-  const [localDrafts, setLocalDrafts] = useState<InterviewHistoryItem[]>([]);
-  const [state, setState] = useState<LoadState>("loading");
-
-  const load = () => {
-    setState("loading");
-
-    (async () => {
-      try {
-        const res = await fetch("/api/interview/dashboard", { cache: "no-store" });
-        const json = await res.json();
-
-        if (!res.ok) {
-          if (json?.error === "AUTH_REQUIRED") {
-            setState("auth_required");
-            return;
-          }
-          setState("error");
-          return;
-        }
-
-        setPayload(json as DashboardPayload);
-        // Draft cục bộ (chưa đồng bộ, do DB lỗi lúc tạo) luôn hiển thị riêng ở
-        // khu vực "Bài luyện chưa hoàn thành" — không bao giờ trộn vào "Lịch
-        // sử buổi phỏng vấn" (chỉ chứa session thật từ DB), bất kể tài khoản
-        // đã có buổi thật hay chưa.
-        setLocalDrafts(listLocalInterviewDrafts());
-        setState("ready");
-      } catch (fetchError) {
-        console.error("load dashboard failed", fetchError);
-        setState("error");
-      }
-    })();
+function savedLine(session: ProgressPayload["sessions"][number]): SessionLine {
+  const resume = !session.done && session.moduleId === "module-1";
+  const count = session.moduleId === "module-3" && !session.answered ? "" : `, ${session.answered} câu, ${session.ready} câu đủ ý`;
+  return {
+    id: session.id,
+    href: resume ? `/interview/session/${session.id}` : `/interview/results/${session.id}`,
+    action: resume ? "Làm tiếp" : "Xem",
+    date: day(session.createdAt),
+    text: `${MODULE_NAMES[session.moduleId]}${count}`,
+    at: session.createdAt,
   };
+}
 
-  useEffect(() => {
-    load();
-  }, []);
+function localLine(result: InterviewResultPayload): SessionLine {
+  const answered = (result.answers ?? []).filter((answer) => answer.transcript);
+  return {
+    id: result.id,
+    href: `/interview/results/${result.id}`,
+    action: "Xem",
+    date: day(result.createdAt),
+    text: `${MODULE_NAMES[result.moduleId]}, ${answered.length} câu, ${answered.filter(isReady).length} câu đủ ý`,
+    at: result.createdAt ?? "",
+  };
+}
 
-  if (state === "loading") {
-    return (
-      <div className="space-y-6" aria-busy="true" aria-live="polite">
-        <div className="h-28 animate-pulse rounded-[28px] border border-white/70 bg-white/60" />
-        <div className="grid gap-4 md:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-[24px] border border-white/70 bg-white/60" />
-          ))}
-        </div>
-        <div className="h-48 animate-pulse rounded-[28px] border border-white/70 bg-white/60" />
-        <span className="sr-only">Đang tải tiến độ...</span>
-      </div>
-    );
-  }
-
-  if (state === "auth_required") {
-    return (
-      <StateMessage
-        icon="🔒"
-        title="Phiên đăng nhập đã hết hạn"
-        description="Vui lòng đăng nhập lại để xem tiến độ luyện phỏng vấn của bạn."
-        actionHref="/signup?redirectedFrom=/interview/dashboard"
-        actionLabel="Đăng nhập lại"
-      />
-    );
-  }
-
-  if (state === "error" || !payload) {
-    return (
-      <StateMessage
-        icon="⚠️"
-        title="Không thể tải tiến độ"
-        description="Đã xảy ra lỗi khi tải dữ liệu. Vui lòng thử lại."
-        onRetry={load}
-        retryLabel="Thử lại"
-      />
-    );
-  }
-
-  const hasRealSessions = payload.recentSessions.length > 0;
-  const hasAnyData = hasRealSessions || localDrafts.length > 0;
-  const completedForChart = payload.recentSessions.filter((s) => s.status === "completed" && s.score > 0);
-  const showBigChart = completedForChart.length >= 3;
-  const showFullChartDetails = completedForChart.length >= 4;
-
-  if (!hasAnyData) {
-    return (
-      <div className="space-y-6">
-        <InterviewPageHeader
-          eyebrow="Tiến độ của tôi"
-          title="Theo dõi quá trình luyện phỏng vấn"
-          description="Trang này tổng hợp điểm số, lịch sử và nhận định AI sau mỗi buổi luyện."
-        />
-        <div className="mx-auto flex max-w-lg flex-col items-center gap-4 rounded-[28px] border border-white/70 bg-white/85 px-8 py-16 text-center shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50">
-            <ClockIcon className="h-7 w-7 text-emerald-600" />
-          </div>
-          <h2 className="text-xl font-semibold text-slate-950">Bạn chưa có buổi luyện nào</h2>
-          <p className="max-w-sm text-sm leading-6 text-slate-500">
-            Hãy bắt đầu với phần Luyện từng câu để làm quen với cách AI đánh giá câu trả lời của bạn.
-          </p>
-          <Link
-            href="/interview/module-1"
-            className="mt-2 rounded-2xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
-          >
-            Luyện từng câu
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
+function SessionList({ lines }: { lines: SessionLine[] }) {
   return (
-    <div className="space-y-6">
-      <InterviewPageHeader
-        eyebrow="Tiến độ của tôi"
-        title="Theo dõi quá trình luyện phỏng vấn"
-        description="Điểm số, lịch sử và những điểm bạn cần cải thiện, tổng hợp từ các buổi luyện thật."
-      />
-
-      <section className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
-        {payload.stats.map((stat) => (
-          <article
-            key={stat.label}
-            className="rounded-[24px] border border-white/70 bg-white/85 p-5 shadow-[0_18px_60px_rgba(15,23,42,0.08)]"
-          >
-            <p className="text-sm font-medium text-slate-500">{stat.label}</p>
-            <p className="mt-3 text-3xl font-semibold text-slate-950">{stat.value}</p>
-            <p className="mt-2 text-sm text-slate-500">{stat.hint}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="space-y-6">
-          <article className="rounded-[28px] border border-white/70 bg-white/85 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-            <h2 className="text-xl font-semibold text-slate-950">Lịch sử buổi phỏng vấn</h2>
-
-            {hasRealSessions ? (
-              <div className="mt-5 space-y-4">
-                {payload.recentSessions.map((session) => {
-                  const label = isKnownStatus(session.status) ? statusLabel[session.status] : "Không xác định";
-                  const badgeClass =
-                    session.status === "completed"
-                      ? "bg-emerald-100 text-emerald-700"
-                      : session.status === "failed"
-                        ? "bg-red-100 text-red-700"
-                        : "bg-amber-100 text-amber-700";
-
-                  return (
-                    <div key={session.id} className="rounded-[22px] border border-slate-100 bg-slate-50/80 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-slate-950">
-                            {moduleLabel[session.moduleId] ?? session.moduleId}
-                          </p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {session.role} · {session.level}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">{formatDate(session.createdAt)}</p>
-                        </div>
-                        <div className="text-right">
-                          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badgeClass}`}>{label}</span>
-                          <p className="mt-2 text-sm font-semibold text-slate-900">
-                            {session.status === "completed" ? `${session.score}/100` : "Đang tính"}
-                          </p>
-                        </div>
-                      </div>
-                      {session.status === "completed" && (
-                        <div className="mt-3 flex justify-end">
-                          <Link href={`/interview/results/${session.id}`} className="text-sm font-semibold text-emerald-600">
-                            Xem kết quả
-                          </Link>
-                        </div>
-                      )}
-                      {session.status === "failed" && (
-                        <div className="mt-3 flex justify-end">
-                          <Link href={`/interview/session/${session.id}`} className="text-sm font-semibold text-emerald-600">
-                            Thử lại
-                          </Link>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="mt-4 text-sm leading-6 text-slate-500">
-                Chưa có buổi phỏng vấn thật nào được ghi nhận trên hệ thống.
-              </p>
-            )}
-          </article>
-
-          {localDrafts.length > 0 && (
-            <article className="rounded-[28px] border border-dashed border-amber-200 bg-amber-50/50 p-6">
-              <h2 className="text-lg font-semibold text-slate-950">Bài luyện chưa hoàn thành</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Lưu tạm trên trình duyệt này — chưa đồng bộ lên hệ thống, không tính vào lịch sử thật.
-              </p>
-
-              <div className="mt-4 space-y-3">
-                {localDrafts.map((draft) => (
-                  <div key={draft.id} className="rounded-[20px] border border-amber-200 bg-white/70 p-4">
-                    <p className="text-sm font-semibold text-slate-950">{moduleLabel[draft.moduleId] ?? draft.moduleId}</p>
-                    <p className="mt-1 text-sm text-slate-500">
-                      {draft.role} · {draft.level}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-600">Bạn có một bài luyện chưa hoàn thành.</p>
-                    <div className="mt-3 flex justify-end">
-                      <Link href={`/interview/session/${draft.id}`} className="text-sm font-semibold text-emerald-600">
-                        Tiếp tục
-                      </Link>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </article>
-          )}
-        </div>
-
-        <div className="space-y-6">
-          <article className="rounded-[28px] border border-white/70 bg-white/85 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-            <div className="flex items-center gap-2">
-              <ChartBarIcon className="h-5 w-5 text-emerald-600" />
-              <h2 className="text-lg font-semibold text-slate-950">Xu hướng điểm số</h2>
-            </div>
-
-            {showBigChart ? (
-              <div className="mt-6 rounded-[24px] border border-slate-100 bg-slate-50 p-5">
-                <div className="flex h-48 items-end gap-4">
-                  {[...completedForChart].reverse().map((session, index) => (
-                    <div key={session.id} className="flex flex-1 flex-col items-center gap-3">
-                      <div className="flex h-full w-full items-end">
-                        <div
-                          className="w-full rounded-t-[14px] bg-gradient-to-t from-emerald-600 to-teal-400"
-                          style={{ height: `${Math.max(session.score, 8)}%` }}
-                        />
-                      </div>
-                      <p className="text-xs font-semibold text-slate-700">{session.score}</p>
-                      {showFullChartDetails ? (
-                        <p className="text-center text-[11px] leading-4 text-slate-400">
-                          {moduleLabel[session.moduleId]?.split(" · ")[0] ?? session.moduleId}
-                          <br />
-                          {formatShortDate(session.createdAt)}
-                        </p>
-                      ) : (
-                        <p className="text-[11px] text-slate-400">Buổi {index + 1}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : completedForChart.length >= 2 ? (
-              <div className="mt-5 space-y-2">
-                <p className="text-sm leading-6 text-slate-700">
-                  Bạn đã {completedForChart[0].score - completedForChart[1].score >= 0 ? "tăng" : "giảm"}{" "}
-                  <span className="font-semibold">
-                    {Math.abs(completedForChart[0].score - completedForChart[1].score)} điểm
-                  </span>{" "}
-                  so với buổi trước.
-                </p>
-                <p className="text-sm leading-6 text-slate-500">Hoàn thành thêm 1–2 buổi để xem biểu đồ tiến bộ.</p>
-              </div>
-            ) : (
-              <p className="mt-5 text-sm leading-6 text-slate-500">
-                Bạn cần hoàn thành thêm buổi luyện để xem xu hướng tiến bộ.
-              </p>
-            )}
-          </article>
-
-          {payload.insights.length > 0 && (
-            <article className="rounded-[28px] border border-white/70 bg-white/85 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-              <div className="flex items-center gap-2">
-                <ArrowTrendingUpIcon className="h-5 w-5 text-emerald-600" />
-                <h2 className="text-lg font-semibold text-slate-950">Nhận định từ buổi gần nhất</h2>
-              </div>
-              <div className="mt-5 space-y-3">
-                {payload.insights.map((insight) => (
-                  <div key={insight.title} className="rounded-[22px] border border-slate-100 bg-slate-50 p-4">
-                    <p className="font-semibold text-slate-900">{insight.title}</p>
-                    <p className="mt-2 text-sm leading-6 text-slate-600">{insight.text}</p>
-                  </div>
-                ))}
-              </div>
-            </article>
-          )}
-        </div>
-      </section>
-    </div>
+    <ul>
+      {lines.map((line) => (
+        <li key={line.id} className="grid grid-cols-[60px_1fr_auto] gap-3 border-t border-line py-3.5">
+          <span className="text-muted">{line.date}</span>
+          {line.text}
+          <Link href={line.href} className={link}>
+            {line.action}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function StateMessage({
-  icon,
-  title,
-  description,
-  actionHref,
-  actionLabel,
-  onRetry,
-  retryLabel,
-}: {
-  icon: string;
-  title: string;
-  description: string;
-  actionHref?: string;
-  actionLabel?: string;
-  onRetry?: () => void;
-  retryLabel?: string;
-}) {
+function remainingText(access: AccessInfo): string {
+  const turns = (value: number | null) => (value === null ? "không giới hạn" : value);
+  const { module1, module2, module3 } = access.remaining;
+  return `Gói ${access.packageName} còn ${turns(module1)} buổi luyện từng câu, ${turns(module2)} buổi phỏng vấn thử và ${turns(module3)} buổi phỏng vấn như thật.`;
+}
+
+export default function InterviewProgressPage() {
+  const [state, setState] = useState<State>("loading");
+  const [progress, setProgress] = useState<ProgressPayload | null>(null);
+  const [access, setAccess] = useState<AccessInfo | null>(null);
+  const [local, setLocal] = useState<InterviewResultPayload[]>([]);
+
+  const load = useCallback(async () => {
+    setState("loading");
+    setLocal(listLocalInterviewResults());
+    try {
+      const [progressRes, accessRes] = await Promise.all([fetch("/api/interview/dashboard", { cache: "no-store" }), fetch("/api/interview/access", { cache: "no-store" })]);
+      if (progressRes.status === 401) return setState("guest");
+      if (!progressRes.ok) return setState("error");
+      setProgress(await progressRes.json());
+      if (accessRes.ok) setAccess(await accessRes.json());
+      setState("ready");
+    } catch (error) {
+      console.error("load progress failed", error);
+      setState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const localLines = local.map(localLine);
+
+  if (state !== "ready" || !progress) {
+    const title = { loading: "Đang mở tiến độ...", guest: "Đăng nhập để xem tiến độ", error: "Chưa mở được tiến độ", ready: "" }[state];
+    return (
+      <Wrap className="py-10 sm:py-16">
+        <h1 className="text-[29px] font-extrabold tracking-tight sm:text-[44px]">{title}</h1>
+        {state === "guest" && (
+          <>
+            <p className="mb-7 mt-3 max-w-[640px] text-lg text-muted">Các buổi luyện trong gói được lưu ở tài khoản của bạn.</p>
+            <Link href="/signup?redirectedFrom=/interview/dashboard" className={btn.navy}>
+              Đăng nhập
+            </Link>
+          </>
+        )}
+        {state === "error" && (
+          <button type="button" onClick={load} className={`${btn.navy} mt-6`}>
+            Thử lại
+          </button>
+        )}
+        {state !== "loading" && localLines.length > 0 && (
+          <section className="mt-12 max-w-[640px]">
+            <h2 className="mb-3 text-xl font-bold sm:text-2xl">Các buổi luyện thử trên trình duyệt này</h2>
+            <SessionList lines={localLines} />
+          </section>
+        )}
+      </Wrap>
+    );
+  }
+
+  const { missing, questions, sessions } = progress;
+  const lines = [...sessions.map(savedLine), ...localLines].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10);
+  const weak = sessions.find((session) => session.moduleId === "module-1" && session.weak.length > 0);
+  const title = missing ? `Bạn hay thiếu ý: ${missing.title.toLowerCase()}` : questions.length ? "Tiến độ luyện phỏng vấn" : "Bắt đầu buổi luyện đầu tiên";
+  const lead = missing
+    ? `Điều này lặp lại ở ${missing.count} trong ${missing.total} câu gần đây.`
+    : questions.length
+      ? "Mỗi câu ghi lại lần luyện gần nhất của bạn."
+      : "Luyện xong một buổi, bạn sẽ thấy câu nào đã ổn và câu nào cần luyện lại ở đây.";
+
   return (
-    <div className="mx-auto flex max-w-lg flex-col items-center gap-4 rounded-[28px] border border-white/70 bg-white/85 px-8 py-16 text-center shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100">
-        <span className="text-2xl" aria-hidden>
-          {icon}
-        </span>
+    <Wrap className="py-9 sm:py-14">
+      <h1 className="text-balance text-[29px] font-extrabold leading-tight tracking-tight sm:text-[44px]">{title}</h1>
+      <p className="mt-3 max-w-[640px] text-lg text-muted">{lead}</p>
+      <Link href={weak ? `/interview/session/${weak.id}?cau=${weak.weak.map((index) => index + 1).join(",")}` : "/interview"} className={`${btn.navy} mt-7`}>
+        {weak ? `Luyện lại ${weak.weak.length} câu còn thiếu ý` : "Mở buổi luyện mới"}
+      </Link>
+
+      <div className="mt-12 grid gap-12 lg:grid-cols-[1fr_440px] lg:gap-16">
+        {questions.length > 0 && (
+          <section>
+            <h2 className="mb-3 text-xl font-bold sm:text-2xl">Các câu bạn đã luyện</h2>
+            <ul>
+              {questions.map((item) => (
+                <li key={item.question} className="grid gap-x-5 gap-y-1 border-t border-line py-4 sm:grid-cols-[1fr_60px_170px]">
+                  <b>{item.question}</b>
+                  <span className="text-muted">{item.times} lần</span>
+                  <span className={`font-semibold ${item.ready ? "text-brand-green" : "text-[#7a5400]"}`}>{item.ready ? "Đủ ý" : item.missing ? `Thiếu: ${item.missing.toLowerCase()}` : "Cần luyện lại"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <section>
+          {lines.length > 0 && (
+            <>
+              <h2 className="mb-3 text-xl font-bold sm:text-2xl">Các buổi gần đây</h2>
+              <SessionList lines={lines} />
+            </>
+          )}
+          <p className="border-t border-line pt-4 text-muted">
+            {access?.package ? (
+              remainingText(access)
+            ) : (
+              <>
+                Bạn chưa có gói luyện phỏng vấn.{" "}
+                <Link href="/pricing?nhu-cau=phong-van" className={link}>
+                  Xem các gói
+                </Link>
+              </>
+            )}
+          </p>
+        </section>
       </div>
-      <h1 className="text-xl font-semibold text-slate-950">{title}</h1>
-      <p className="max-w-sm text-sm leading-6 text-slate-500">{description}</p>
-      {actionHref && actionLabel && (
-        <Link
-          href={actionHref}
-          className="mt-2 rounded-2xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
-        >
-          {actionLabel}
-        </Link>
-      )}
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-2 rounded-2xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
-        >
-          {retryLabel}
-        </button>
-      )}
-    </div>
+    </Wrap>
   );
 }

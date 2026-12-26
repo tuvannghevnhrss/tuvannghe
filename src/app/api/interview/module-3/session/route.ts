@@ -1,4 +1,5 @@
 import { MODULE_NAMES } from "@/lib/constants";
+import { JOB_TEXT_LIMIT } from "../../_lib/ai";
 import { requireInterviewUser } from "../../_lib/auth";
 import { checkModule, moduleDenied, DB_MODULE_TYPE } from "../../_lib/access";
 import { createInterviewSupabaseClient } from "../../_lib/supabase";
@@ -68,18 +69,17 @@ export async function POST(req: Request) {
   const access = await checkModule(userId, "module3");
   if (access !== "ok") return moduleDenied(access, MODULE_NAMES["module-3"]);
 
-  const body = await req.json().catch(() => ({})) as Record<string, string>;
+  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const field = (name: string, max: number) => String(body[name] ?? "").trim().slice(0, max);
 
-  const roleName = body.role_name ?? "Nhà tuyển dụng";
-  const experienceLevelName = body.experience_level_name ?? "Trung cấp";
-  const interviewType = body.interview_type ?? "mixed";
-  const voice = ["shimmer", "nova", "alloy"].includes(body.voice)
-    ? body.voice
-    : "shimmer";
-  const languageCode = body.language_code ?? "vi";
-  const jobTitle = body.job_title || undefined;
-  const jobDescription = body.job_description || undefined;
-  const candidateSummary = body.candidate_summary || undefined;
+  const roleName = field("role_name", 80) || "Nhà tuyển dụng";
+  const experienceLevelName = field("experience_level_name", 80) || "Nhân viên";
+  const interviewType = field("interview_type", 20) || "mixed";
+  const voice = field("voice", 20) === "alloy" ? "alloy" : "shimmer";
+  const languageCode = field("language_code", 5) || "vi";
+  const jobTitle = field("job_title", 80) || undefined;
+  const jobDescription = field("job_description", JOB_TEXT_LIMIT) || undefined;
+  const candidateSummary = field("candidate_summary", JOB_TEXT_LIMIT) || undefined;
 
   const instructions = buildInstructions({
     roleName,
@@ -90,6 +90,23 @@ export async function POST(req: Request) {
     jobDescription,
     candidateSummary,
   });
+
+  const sessionId = `rt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const supabase = createInterviewSupabaseClient();
+  /* Tính lượt trước khi mở phòng (module_type 2). Không ghi được thì không mở; mở không được thì trả lại lượt. */
+  const { data: usage, error: usageError } = await supabase
+    .from("interview_sessions_v2")
+    .insert({ user_id: userId, module_type: DB_MODULE_TYPE.module3, status: "draft", language_code: languageCode, config: { realtime: true, sessionId } })
+    .select("id")
+    .single();
+  if (usageError || !usage) {
+    console.error("Module 3 usage tracking failed:", usageError?.message);
+    return Response.json({ error: "SESSION_CREATE_FAILED" }, { status: 500 });
+  }
+  const refund = async () => {
+    const { error } = await supabase.from("interview_sessions_v2").delete().eq("id", usage.id);
+    if (error) console.error("Module 3 usage refund failed:", error.message);
+  };
 
   try {
     const sessionRes = await fetch(
@@ -120,6 +137,7 @@ export async function POST(req: Request) {
     if (!sessionRes.ok) {
       const errText = await sessionRes.text();
       console.error("OpenAI Realtime session error:", errText);
+      await refund();
       return Response.json({ error: "SESSION_CREATE_FAILED" }, { status: 502 });
     }
 
@@ -129,26 +147,14 @@ export async function POST(req: Request) {
     const ephemeralKey = session.client_secret?.value;
 
     if (!ephemeralKey) {
+      await refund();
       return Response.json({ error: "NO_EPHEMERAL_KEY" }, { status: 502 });
     }
-
-    const sessionId = `rt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-    /* ── Track usage in DB (module_type 2 = Module 3 realtime) ─────────── */
-    const supabase = createInterviewSupabaseClient();
-    await supabase.from("interview_sessions_v2").insert({
-      user_id: userId,
-      module_type: DB_MODULE_TYPE.module3,
-      status: "draft",
-      language_code: body.language_code ?? "vi",
-      config: { realtime: true, sessionId },
-    }).then(({ error }) => {
-      if (error) console.error("Module 3 usage tracking failed:", error.message);
-    });
 
     return Response.json({ session_id: sessionId, ephemeral_key: ephemeralKey });
   } catch (err) {
     console.error("POST /api/interview/module-3/session:", err);
+    await refund();
     return Response.json({ error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

@@ -26,13 +26,6 @@ export type InterviewQuestion = {
   interview_experience_levels?: { name: string } | null;
 };
 
-export type InterviewPersonalization = {
-  jobTitle?: string;
-  jobDescription?: string;
-  candidateSummary?: string;
-  cvFileName?: string;
-};
-
 const vietnameseLabelMap: Record<string, string> = {
   // ASCII-normalized Vietnamese (from old DB seeds)
   "Nhan su": "Nhân sự",
@@ -590,94 +583,12 @@ export function getFallbackQuestions(
   return fallbackQuestions;
 }
 
-export function hasPersonalizationContext(personalization?: InterviewPersonalization | null) {
-  return Boolean(
-    personalization?.jobTitle?.trim() ||
-      personalization?.jobDescription?.trim() ||
-      personalization?.candidateSummary?.trim() ||
-      personalization?.cvFileName?.trim()
-  );
-}
+/** Buổi luyện thử không lưu trên máy chủ; mã buổi đủ để dựng lại đúng bộ câu. */
+export const createTrialSessionId = (roleId: number, experienceId: number, set: number) => `local-${roleId}-2-${experienceId}-${set}`;
 
-export function createPersonalizedFallbackQuestions(params: {
-  roleId: number;
-  difficultyLevelId: number;
-  experienceLevelId: number;
-  roleName?: string;
-  difficultyName?: string;
-  experienceLevelName?: string;
-  personalization?: InterviewPersonalization | null;
-}) {
-  const roleName = normalizeVietnameseInterviewLabel(
-    params.roleName || getFallbackRoleName(params.roleId)
-  );
-  const difficultyName = normalizeVietnameseInterviewLabel(
-    params.difficultyName || getFallbackDifficultyName(params.difficultyLevelId)
-  );
-  const experienceLevelName =
-    normalizeVietnameseInterviewLabel(
-      params.experienceLevelName || getFallbackExperienceName(params.experienceLevelId)
-    );
-  const personalization = params.personalization ?? {};
-  const targetTitle = personalization.jobTitle?.trim() || roleName;
-  const jdHint = personalization.jobDescription?.trim()
-    ? "dựa trên mô tả công việc bạn đã nhập"
-    : "dựa trên yêu cầu phổ biến của vị trí";
-  const cvHint = personalization.candidateSummary?.trim()
-    ? "liên hệ với kinh nghiệm cá nhân của bạn"
-    : "nêu thêm ví dụ từ kinh nghiệm của bạn";
-
-  const contents = [
-    `Hãy giới thiệu bản thân và cho biết điều gì thúc đẩy bạn ứng tuyển vào vị trí ${targetTitle}.`,
-    `Kể về thành tích bạn tự hào nhất trong sự nghiệp hoặc quá trình học tập, ${cvHint}. Điều đó thể hiện năng lực gì liên quan đến vị trí này?`,
-    `Nếu được nhận vào ${targetTitle}, bạn sẽ tập trung làm gì trong 30 ngày đầu để nhanh chóng tạo ra giá trị, ${jdHint}?`,
-    `Hãy kể về một tình huống bạn phải làm việc dưới áp lực cao. Bạn đã xử lý như thế nào và kết quả ra sao?`,
-    `Điểm nào bạn đang cải thiện để đáp ứng tốt hơn yêu cầu của ${targetTitle}? Bạn đang làm gì cụ thể để phát triển điểm đó?`,
-  ];
-
-  if (personalization.jobDescription?.trim()) {
-    contents.push(
-      `Trong bản mô tả công việc, yêu cầu nào bạn cảm thấy thách thức nhất? Bạn sẽ chứng minh năng lực đáp ứng yêu cầu đó như thế nào?`
-    );
-  }
-
-  if (personalization.candidateSummary?.trim()) {
-    contents.push(
-      `Từ những kinh nghiệm bạn đã chia sẻ, điều gì chứng tỏ bạn có thể đóng góp giá trị sớm nhất cho đội nhóm tại vị trí ${targetTitle}?`
-    );
-  }
-
-  return contents.map((content, index) => ({
-    id: -1000 - index,
-    content,
-    category: "personalized",
-    role_id: params.roleId,
-    difficulty_level_id: params.difficultyLevelId,
-    experience_level_id: params.experienceLevelId,
-    generated: true,
-    interview_roles: { name: roleName },
-    interview_difficulty_levels: { name: difficultyName },
-    interview_experience_levels: { name: experienceLevelName },
-  })) satisfies InterviewQuestion[];
-}
-
-export function createFallbackSessionId(
-  roleId: string | number | null,
-  difficultyLevelId: string | number | null,
-  experienceLevelId: string | number | null
-) {
-  return `local-${roleId ?? 1}-${difficultyLevelId ?? 1}-${experienceLevelId ?? 1}`;
-}
-
-export function parseFallbackSessionId(sessionId: string) {
-  const match = /^local-(\d+)-(\d+)-(\d+)$/.exec(sessionId);
-  if (!match) return null;
-
-  return {
-    roleId: Number(match[1]),
-    difficultyLevelId: Number(match[2]),
-    experienceLevelId: Number(match[3]),
-  };
+export function parseTrialSessionId(sessionId: string) {
+  const match = /^local-(\d+)-\d+-(\d+)(?:-(\d{1,3}))?$/.exec(sessionId);
+  return match ? { roleId: Number(match[1]), experienceId: Number(match[2]), set: Number(match[3] ?? 0) } : null;
 }
 
 export function isLocalInterviewSessionId(sessionId: string) {
@@ -698,73 +609,4 @@ export function getFallbackExperienceName(experienceLevelId?: number) {
   return (
     fallbackExperienceLevels.find((item) => item.id === experienceLevelId)?.name ?? "Unknown"
   );
-}
-
-/**
- * Bộ câu hỏi phỏng vấn truyền thống — phân theo cấp bậc.
- * Không phụ thuộc ngành nghề, phù hợp với mọi vị trí.
- */
-export function createClassicInterviewQuestions(experienceLevelId: number): InterviewQuestion[] {
-  const levelName = normalizeVietnameseInterviewLabel(
-    fallbackExperienceLevels.find((l) => l.id === experienceLevelId)?.name ?? "Nhân viên"
-  );
-  const isJunior = experienceLevelId <= 2;  // Sinh viên / Mới tốt nghiệp
-  const isSenior = experienceLevelId >= 5;  // Quản lý trở lên
-
-  let contents: string[];
-
-  if (isJunior) {
-    contents = [
-      "Hãy giới thiệu ngắn gọn về bản thân bạn.",
-      "Điểm mạnh và điểm yếu lớn nhất của bạn là gì? Bạn đang cải thiện điểm yếu đó như thế nào?",
-      "Tại sao bạn muốn ứng tuyển vào vị trí này và lý do bạn chọn công ty chúng tôi?",
-      "Tại sao bạn chọn ngành học của mình và nó liên quan thế nào đến công việc bạn đang ứng tuyển?",
-      "Bạn có kinh nghiệm thực tập, làm thêm, hoặc tham gia dự án nào chưa? Hãy kể về trải nghiệm đó.",
-      "Trong công việc, bạn thích làm việc độc lập hay theo nhóm hơn? Hãy cho ví dụ cụ thể.",
-      "Bạn xử lý thế nào khi gặp áp lực hoặc khi công việc không đúng theo kế hoạch?",
-      "Mục tiêu nghề nghiệp trong 2–3 năm tới của bạn là gì?",
-      "Ngoài kỹ năng chuyên môn, bạn có thể đóng góp gì khác cho đội nhóm?",
-      "Bạn có câu hỏi gì muốn hỏi chúng tôi không?",
-    ];
-  } else if (isSenior) {
-    contents = [
-      "Hãy giới thiệu bản thân và hành trình sự nghiệp của bạn đến nay.",
-      "Mô tả phong cách lãnh đạo của bạn và cho một ví dụ cụ thể bạn đã áp dụng.",
-      "Tại sao bạn muốn rời vị trí hiện tại để gia nhập tổ chức của chúng tôi?",
-      "Kỳ vọng về mức lương và đãi ngộ của bạn ở cấp độ này? Cơ sở nào để bạn đưa ra con số đó?",
-      "Thành tích lớn nhất bạn đạt được trong vai trò quản lý hoặc lãnh đạo?",
-      "Khi đối mặt với xung đột nội bộ hoặc thay đổi lớn trong tổ chức, bạn tiếp cận như thế nào?",
-      "Bạn xây dựng và phát triển năng lực của đội nhóm như thế nào?",
-      "Trong 12 tháng đầu, bạn muốn tạo ra tác động gì cụ thể cho công ty?",
-      "Điểm yếu trong phong cách lãnh đạo của bạn là gì? Bạn đang cải thiện nó như thế nào?",
-      "Bạn có câu hỏi gì muốn hỏi ban lãnh đạo chúng tôi không?",
-    ];
-  } else {
-    // Nhân viên / Trưởng nhóm (id 3–4)
-    contents = [
-      "Hãy giới thiệu bản thân và tóm tắt quá trình làm việc của bạn.",
-      "Tại sao bạn muốn rời công ty hiện tại (hoặc trước đây)?",
-      "Mức lương kỳ vọng của bạn là bao nhiêu? Cơ sở nào để bạn đưa ra con số đó?",
-      "Điểm mạnh và điểm yếu của bạn trong công việc là gì? Bạn đang khắc phục điểm yếu đó ra sao?",
-      "Hãy kể về thành tích nổi bật nhất trong sự nghiệp vừa qua của bạn.",
-      "Bạn xử lý thế nào khi không đồng ý với quyết định của cấp trên hoặc công ty?",
-      "Tại sao chúng tôi nên tuyển bạn thay vì các ứng viên khác cho vị trí này?",
-      "Bạn mô tả phong cách làm việc và phối hợp nhóm của mình như thế nào?",
-      "Bạn sẽ làm gì trong 30 ngày đầu tiên nếu được nhận vào vị trí này?",
-      "Bạn có câu hỏi gì muốn hỏi chúng tôi không?",
-    ];
-  }
-
-  return contents.map((content, index) => ({
-    id: -2000 - index,
-    content,
-    category: "classic",
-    role_id: 0,
-    difficulty_level_id: 0,
-    experience_level_id: experienceLevelId,
-    generated: true,
-    interview_roles: { name: "Phỏng vấn truyền thống" },
-    interview_difficulty_levels: { name: "Phổ biến" },
-    interview_experience_levels: { name: levelName },
-  })) satisfies InterviewQuestion[];
 }

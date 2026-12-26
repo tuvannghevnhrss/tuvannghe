@@ -68,7 +68,7 @@ export default function HomePage() {
             <Link href="/interview" className={`${btn.yellow} mt-2 w-full md:mt-auto md:w-auto`}>
               Trả lời thử câu đầu tiên
             </Link>
-            <p className="text-[15px]">Không cần đăng ký để thử.</p>
+            <p className="text-[15px]">Xem câu hỏi không cần đăng ký. AI góp ý thử 3 câu khi đăng nhập.</p>
           </section>
         </div>
       </Wrap>

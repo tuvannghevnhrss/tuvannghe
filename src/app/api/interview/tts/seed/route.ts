@@ -1,13 +1,7 @@
 import { createHash } from "crypto";
 import OpenAI from "openai";
+import { allPracticeTexts } from "@/lib/interview/practiceSet";
 import { createInterviewSupabaseClient } from "../../_lib/supabase";
-import {
-  createClassicInterviewQuestions,
-  fallbackExperienceLevels,
-  getFallbackQuestions,
-  fallbackRoles,
-  fallbackDifficultyLevels,
-} from "../../_lib/data";
 
 const BUCKET = "interview-audio";
 const VOICE = "shimmer" as const;
@@ -36,28 +30,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const voice: "alloy" | "nova" | "shimmer" = body?.voice ?? VOICE;
 
-  // ── Collect all unique question texts ────────────────────────────────────
-  const texts = new Set<string>();
-
-  // 1. Classic questions — 3 groups (junior, mid, senior)
-  for (const level of fallbackExperienceLevels) {
-    for (const q of createClassicInterviewQuestions(level.id)) {
-      texts.add(q.content);
-    }
-  }
-
-  // 2. Base fallback questions (all role × difficulty × experience combos from bank)
-  for (const role of fallbackRoles) {
-    for (const diff of fallbackDifficultyLevels) {
-      for (const level of fallbackExperienceLevels) {
-        for (const q of getFallbackQuestions(Number(role.id), Number(diff.id), Number(level.id))) {
-          texts.add(q.content);
-        }
-      }
-    }
-  }
-
-  const allTexts = [...texts];
+  const allTexts = allPracticeTexts();
   const supabase = createInterviewSupabaseClient();
   const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 

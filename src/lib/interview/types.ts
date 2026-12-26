@@ -1,70 +1,39 @@
 export type InterviewModuleId = "module-1" | "module-2" | "module-3";
 
-export type InterviewNavItem = {
-  href: string;
-  label: string;
-  description: string;
-  moduleId?: InterviewModuleId;
-};
-
-export type InterviewDashboardStat = {
-  label: string;
-  value: string;
-  hint: string;
-};
-
-export type InterviewRecentSession = {
-  id: string;
-  title: string;
-  moduleId: InterviewModuleId;
-  role: string;
-  level: string;
-  score: number;
-  status: "draft" | "processing" | "completed";
-  createdAt: string;
-};
-
-export type InterviewInsight = {
-  title: string;
-  text: string;
-};
-
-export type InterviewHistoryItem = {
-  id: string;
-  moduleId: InterviewModuleId;
-  role: string;
-  level: string;
-  score: number;
-  createdAt: string;
-  summary: string;
-  status: "draft" | "processing" | "completed";
-};
-
-export type InterviewResultPayload = {
-  id: string;
-  moduleId: InterviewModuleId;
-  role: string;
-  level: string;
-  createdAt?: string;
-  overallScore: number;
-  communicationScore: number;
-  contentScore: number;
-  confidenceScore: number;
-  strengths: string[];
-  weaknesses: string[];
-  suggestions: string[];
-  transcriptPreview: string;
-  /** Góp ý theo từng câu; kết quả lưu trước đây có thể không có. */
-  answers?: InterviewAnswerReview[];
-};
+/** Một ý cần có trong câu trả lời, và câu trả lời đã có ý đó chưa. */
+export type AnswerPart = { title: string; ok: boolean; note: string };
 
 export type InterviewAnswerReview = {
   question: string;
   transcript: string;
-  score: number | null;
-  strengths: string[];
-  weaknesses: string[];
-  tips: string[];
+  /** Điều chính cần biết về câu trả lời. */
+  headline: string | null;
+  parts: AnswerPart[];
+  /** Đoạn nguyên văn nên sửa. */
+  quote: string | null;
   /** Gợi ý nói lại, viết từ chính câu trả lời của người dùng. */
   improvedAnswer: string | null;
+  /** Giây; null nếu trả lời bằng cách gõ. */
+  seconds: number | null;
+  /** Góp ý dạng cũ, lưu trước khi có `parts`. */
+  weaknesses: string[];
+  tips: string[];
+  score: number | null;
+};
+
+export type InterviewResultPayload = {
+  id: string;
+  /** Buổi luyện để quay lại làm tiếp; kết quả cũ không có. */
+  sessionId?: string;
+  moduleId: InterviewModuleId;
+  role: string;
+  level: string;
+  createdAt?: string;
+  answers?: InterviewAnswerReview[];
+};
+
+export type ProgressPayload = {
+  missing: { title: string; count: number; total: number } | null;
+  questions: { question: string; times: number; ready: boolean; missing: string | null }[];
+  sessions: { id: string; moduleId: InterviewModuleId; role: string; level: string; createdAt: string; done: boolean; answered: number; ready: number; weak: number[] }[];
 };

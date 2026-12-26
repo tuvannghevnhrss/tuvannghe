@@ -1,3 +1,6 @@
+import { toAnswerReview } from "@/lib/interview/review";
+import type { InterviewAnswerReview } from "@/lib/interview/types";
+import { MAX_AUDIO_BYTES } from "../../../_lib/ai";
 import { requireInterviewUser } from "../../../_lib/auth";
 import { isLocalInterviewSessionId } from "../../../_lib/data";
 import { createInterviewSupabaseClient } from "../../../_lib/supabase";
@@ -19,18 +22,9 @@ export async function POST(
     const answerIndex = Number(form.get("answer_index") ?? 0);
     const durationSeconds = Number(form.get("duration_seconds") ?? 0);
 
+    if (file && file.size > MAX_AUDIO_BYTES) return Response.json({ error: "AUDIO_TOO_LARGE" }, { status: 413 });
     if (!file) {
       return Response.json({ error: "AUDIO_REQUIRED" }, { status: 400 });
-    }
-
-    // Session "local-*": không có DB/storage thật để lưu — giữ nguyên hành
-    // vi cũ (take chỉ tồn tại trong bộ nhớ trình duyệt của chế độ demo).
-    if (isLocalInterviewSessionId(sessionId)) {
-      return Response.json({
-        take_id: `local-take-${Date.now()}`,
-        local_mode: true,
-        duration_seconds: Number.isFinite(durationSeconds) ? durationSeconds : 0,
-      });
     }
 
     const user = await requireInterviewUser();
@@ -47,7 +41,7 @@ export async function POST(
       return Response.json({ error: "SESSION_NOT_FOUND" }, { status: 404 });
     }
 
-    const storagePath = `${user.id}/${sessionId}/q${answerIndex}/take-${crypto.randomUUID()}-${Date.now()}.webm`;
+    const storagePath = `${user.id}/${sessionId}/q${answerIndex}/take-${crypto.randomUUID()}.${file.type.includes("mp4") ? "mp4" : "webm"}`;
     const uploadBuffer = await file.arrayBuffer();
     const uploadRes = await supabase.storage
       .from("interview-audio")
@@ -90,8 +84,8 @@ export async function POST(
 }
 
 /**
- * GET — trả toàn bộ take + answer hiện tại của session, để frontend khôi
- * phục lại state (recording, transcript, feedback) sau khi refresh trang.
+ * GET — câu trả lời mới nhất và góp ý của từng câu, để trang luyện hiện lại
+ * đúng chỗ sau khi tải lại.
  */
 export async function GET(
   _req: Request,
@@ -101,7 +95,7 @@ export async function GET(
     const { id: sessionId } = await params;
 
     if (isLocalInterviewSessionId(sessionId)) {
-      return Response.json({ takes: {}, answers: {}, local_mode: true });
+      return Response.json({ answers: {} });
     }
 
     const user = await requireInterviewUser();
@@ -121,12 +115,11 @@ export async function GET(
     const [{ data: takeRows }, { data: answerRows, error: answerRowsError }] = await Promise.all([
       supabase
         .from("interview_answer_takes")
-        .select("id, answer_index, storage_path, duration_seconds, status, created_at")
-        .eq("session_id", sessionId)
-        .order("created_at", { ascending: true }),
+        .select("id, storage_path")
+        .eq("session_id", sessionId),
       supabase
         .from("interview_answers")
-        .select("id, answer_index, selected_take_id, status, transcript")
+        .select("id, answer_index, selected_take_id, prompt_text, transcript, duration_seconds")
         .eq("session_id", sessionId)
         .not("id", "is", null)
         .order("updated_at", { ascending: true }),
@@ -136,26 +129,11 @@ export async function GET(
       throw answerRowsError;
     }
 
-    const takesByQuestion: Record<number, any[]> = {};
-    for (const t of takeRows ?? []) {
-      const { data: signed } = await supabase.storage
-        .from("interview-audio")
-        .createSignedUrl(t.storage_path, SIGNED_URL_TTL_SECONDS);
-
-      (takesByQuestion[t.answer_index] ??= []).push({
-        take_id: t.id,
-        signed_url: signed?.signedUrl ?? null,
-        duration_seconds: t.duration_seconds,
-        status: t.status,
-        created_at: t.created_at,
-      });
-    }
-
     const answerIds = (answerRows ?? []).map((a) => a.id).filter(Boolean);
     const { data: feedbackRows, error: feedbackRowsError } = answerIds.length
       ? await supabase
           .from("interview_answer_feedback")
-          .select("answer_id, score, strengths, weaknesses, tips")
+          .select("answer_id, score, weaknesses, tips, raw_ai_json")
           .in("answer_id", answerIds)
       : { data: [], error: null };
 
@@ -165,26 +143,19 @@ export async function GET(
 
     const feedbackByAnswerId = new Map((feedbackRows ?? []).map((f) => [f.answer_id, f]));
 
-    const answersByQuestion: Record<number, any> = {};
-    for (const a of answerRows ?? []) {
-      const feedback = feedbackByAnswerId.get(a.id);
-      answersByQuestion[a.answer_index] = {
-        answer_id: a.id,
-        selected_take_id: a.selected_take_id,
-        status: a.status,
-        transcript: a.transcript,
-        feedback: feedback
-          ? {
-              score: feedback.score,
-              strengths: feedback.strengths,
-              weaknesses: feedback.weaknesses,
-              tips: feedback.tips,
-            }
-          : null,
+    const answers: Record<number, { review: InterviewAnswerReview; audio_url: string | null }> = {};
+    for (const row of answerRows ?? []) {
+      const feedback = feedbackByAnswerId.get(row.id);
+      if (!feedback) continue;
+      const take = (takeRows ?? []).find((item) => item.id === row.selected_take_id);
+      const signed = take ? await supabase.storage.from("interview-audio").createSignedUrl(take.storage_path, SIGNED_URL_TTL_SECONDS) : null;
+      answers[row.answer_index] = {
+        review: toAnswerReview(row.prompt_text, row.transcript, feedback, row.duration_seconds),
+        audio_url: signed?.data?.signedUrl ?? null,
       };
     }
 
-    return Response.json({ takes: takesByQuestion, answers: answersByQuestion });
+    return Response.json({ answers });
   } catch (error) {
     console.error("GET /api/interview/session/[id]/takes:", error);
     const status = error instanceof Error && error.message === "AUTH_REQUIRED" ? 401 : 500;

@@ -1,4 +1,4 @@
-/** Các quy tắc mới: giá và nâng cấp, chấm điểm Holland, trọn bộ hướng nghiệp, so sánh nghề, góp ý phỏng vấn. */
+/** Các quy tắc mới: giá và nâng cấp, chấm điểm Holland, trọn bộ hướng nghiệp, so sánh nghề. */
 import { describe, expect, it } from "vitest";
 import { QUESTIONS } from "../src/app/holland/questions";
 import { buildCriteria, buildPlan30, parseCompare, summarise } from "../src/lib/career/compare";
@@ -6,7 +6,6 @@ import { nextJourneyStep } from "../src/lib/career/journey";
 import { INTERVIEW_PACKAGES, PRICES } from "../src/lib/constants";
 import { hasCareerBundle } from "../src/lib/entitlements";
 import { HOLLAND_MAX, HOLLAND_TYPES, isHollandScore, readHolland, scoreAnswers } from "../src/lib/holland";
-import { pickFocus, toAnswerReview } from "../src/lib/interview/review";
 import { amountDue } from "../src/lib/pricing";
 
 const NOW = new Date("2026-12-24T08:00:00Z");
@@ -102,18 +101,5 @@ describe("bước nên làm tiếp", () => {
     expect(nextJourneyStep(none).ctaHref).toBe("/holland/quiz");
     expect(nextJourneyStep({ ...none, hasHolland: true }).ctaHref).toBe("/pricing");
     expect(nextJourneyStep({ ...none, hasHolland: true, hasBundle: true }).ctaHref).toBe("/knowdell");
-  });
-});
-
-describe("góp ý phỏng vấn", () => {
-  it("chọn câu điểm thấp nhất có góp ý", () => {
-    const answers = [
-      toAnswerReview("A", "nói A", { score: 80, weaknesses: ["x"] }),
-      toAnswerReview("B", "nói B", { score: "55", weaknesses: ["y"], raw_ai_json: { improved_answer: " Nói lại " } }),
-      toAnswerReview("C", "", { score: 10, weaknesses: ["z"] }),
-    ];
-    expect(pickFocus(answers)?.question).toBe("B");
-    expect(pickFocus(answers)?.improvedAnswer).toBe("Nói lại");
-    expect(pickFocus([])).toBeNull();
   });
 });

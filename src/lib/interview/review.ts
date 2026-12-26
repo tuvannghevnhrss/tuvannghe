@@ -1,4 +1,4 @@
-import type { InterviewAnswerReview } from "./types";
+import type { AnswerPart, InterviewAnswerReview } from "./types";
 
 type FeedbackRow = {
   score?: number | string | null;
@@ -8,25 +8,54 @@ type FeedbackRow = {
   raw_ai_json?: unknown;
 };
 
-/** Gom câu trả lời và góp ý của AI về một dạng cho trang kết quả. */
-export function toAnswerReview(question: unknown, transcript: unknown, feedback?: FeedbackRow | null): InterviewAnswerReview {
-  const raw = (feedback?.raw_ai_json ?? {}) as { improved_answer?: unknown };
-  const improved = typeof raw.improved_answer === "string" ? raw.improved_answer.trim() : "";
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+function readParts(value: unknown): AnswerPart[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((part) => text(part?.title)).map((part) => ({ title: text(part.title), ok: part.ok === true, note: text(part.note) }));
+}
+
+/** Bản dự phòng cũ lưu nhận xét viết sẵn khi AI lỗi; không coi đó là góp ý. */
+const isFake = (raw: unknown) => (raw as { fallback?: unknown } | null)?.fallback === true;
+
+/** Gom câu trả lời và góp ý của AI về một dạng cho mọi trang. */
+export function toAnswerReview(question: unknown, transcript: unknown, row?: FeedbackRow | null, seconds?: unknown): InterviewAnswerReview {
+  const feedback = isFake(row?.raw_ai_json) ? null : row;
+  const raw = (feedback?.raw_ai_json ?? {}) as Record<string, unknown>;
   const score = feedback?.score == null ? null : Number(feedback.score);
+  const duration = Number(seconds);
   return {
-    question: String(question ?? "").trim() || "Câu hỏi phỏng vấn",
-    transcript: String(transcript ?? "").trim(),
-    score: Number.isFinite(score) ? score : null,
-    strengths: feedback?.strengths ?? [],
+    question: text(question) || "Câu hỏi phỏng vấn",
+    transcript: text(transcript),
+    headline: text(raw.headline) || feedback?.weaknesses?.[0] || null,
+    parts: readParts(raw.parts),
+    quote: text(raw.quote) || null,
+    improvedAnswer: text(raw.improved_answer) || null,
+    seconds: duration > 0 ? Math.round(duration) : null,
     weaknesses: feedback?.weaknesses ?? [],
     tips: feedback?.tips ?? [],
-    improvedAnswer: improved || null,
+    score: Number.isFinite(score) ? score : null,
   };
 }
 
-/** Câu nên luyện lại trước: điểm thấp nhất trong các câu có lời nói và có góp ý. */
-export function pickFocus(answers: InterviewAnswerReview[] | undefined): InterviewAnswerReview | null {
-  const usable = (answers ?? []).filter((item) => item.transcript && (item.weaknesses.length || item.improvedAnswer));
-  if (!usable.length) return null;
-  return usable.reduce((worst, item) => ((item.score ?? 101) < (worst.score ?? 101) ? item : worst));
+export const hasReview = (answer: InterviewAnswerReview) => answer.parts.length > 0 || answer.weaknesses.length > 0 || answer.score !== null;
+
+/** Sẵn sàng: đủ mọi ý. Góp ý cũ không có từng ý thì dựa vào điểm. */
+export const isReady = (answer: InterviewAnswerReview) =>
+  answer.parts.length > 0 ? answer.parts.every((part) => part.ok) : hasReview(answer) && (answer.score ?? 0) >= 80;
+
+export const missingParts = (answer: InterviewAnswerReview) => answer.parts.filter((part) => !part.ok);
+
+/** Các ý lần trước chưa có mà lần này đã có. */
+export function gainedParts(before: InterviewAnswerReview, after: InterviewAnswerReview): string[] {
+  const had = new Set(before.parts.filter((part) => part.ok).map((part) => part.title));
+  return after.parts.filter((part) => part.ok && !had.has(part.title)).map((part) => part.title);
+}
+
+/** Ý hay thiếu nhất; chỉ nêu khi lặp lại ở ít nhất hai câu. */
+export function commonMissing(answers: InterviewAnswerReview[]): { title: string; count: number } | null {
+  const counts = new Map<string, number>();
+  for (const answer of answers) for (const part of missingParts(answer)) counts.set(part.title, (counts.get(part.title) ?? 0) + 1);
+  const [top] = [...counts].sort((a, b) => b[1] - a[1]);
+  return top && top[1] > 1 ? { title: top[0], count: top[1] } : null;
 }

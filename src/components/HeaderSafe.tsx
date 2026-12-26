@@ -46,7 +46,7 @@ const ACCOUNT_MENU_GROUPS = [
       },
       {
         label: "Tiến độ luyện phỏng vấn",
-        description: "Lịch sử · điểm số · tiến bộ",
+        description: "Các câu đã luyện, câu cần luyện lại",
         href: "/interview/dashboard",
         icon: ChartBarSquareIcon,
       },
@@ -58,6 +58,9 @@ function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
+
+/** Các màn hình đang luyện có thanh riêng (components/interview/FocusBar). */
+const FOCUS_PAGES = ["/interview/session/", "/interview/live/"];
 
 export default function HeaderSafe() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -95,6 +98,8 @@ export default function HeaderSafe() {
 
   const avatarUrl =
     !avatarFailed ? user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture ?? null : null;
+
+  if (FOCUS_PAGES.some((path) => pathname.startsWith(path))) return null;
 
   return (
     <header className="fixed inset-x-0 top-0 z-50 border-b border-gray-200 bg-white/95 backdrop-blur">

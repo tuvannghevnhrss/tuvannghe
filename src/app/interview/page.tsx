@@ -8,7 +8,7 @@ import { dong } from "@/lib/formatVND";
 
 export const metadata: Metadata = {
   title: "Luyện phỏng vấn với AI, thử miễn phí | Tư vấn nghề nghiệp",
-  description: "Nghe câu hỏi theo ngành, trả lời bằng giọng nói và nhận góp ý cho từng câu. Thử ngay, không cần đăng ký.",
+  description: "Mỗi buổi 5 câu theo ngành và cấp bậc. Trả lời bằng giọng nói hoặc gõ, rồi nhận góp ý cho từng câu. Mỗi tài khoản được góp ý thử 3 câu.",
 };
 
 const faqs = [
@@ -18,11 +18,15 @@ const faqs = [
   },
   {
     q: "Có cần chuẩn bị CV hoặc mô tả công việc không?",
-    a: "Không cần khi luyện từng câu. Với phỏng vấn thử và phỏng vấn như thật, bạn có thể dán mô tả công việc và tóm tắt CV để câu hỏi sát hơn.",
+    a: "Không cần. Nếu có tin tuyển dụng, bạn dán vào trước khi bắt đầu để câu hỏi sát hơn. Phỏng vấn thử và phỏng vấn như thật nhận thêm tóm tắt CV.",
   },
   {
     q: "Tôi có dùng được trên điện thoại không?",
-    a: "Được. Bạn cần cho phép trang dùng micro. Nên chọn chỗ yên tĩnh để máy nghe rõ.",
+    a: "Được. Trang sẽ xin quyền dùng micro. Nếu không tiện nói, bạn gõ câu trả lời khi luyện từng câu và phỏng vấn thử.",
+  },
+  {
+    q: "Luyện thử miễn phí gồm những gì?",
+    a: "Bạn xem câu hỏi, gợi ý và tự ghi âm mà không cần đăng ký. Khi đăng nhập, mỗi tài khoản được AI góp ý thử 3 câu trả lời.",
   },
   {
     q: "Xem lại kết quả ở đâu?",

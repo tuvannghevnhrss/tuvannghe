@@ -16,7 +16,7 @@ export type InterviewQuestionRow = {
 /**
  * interview_questions ở DB thật còn vài cột legacy (level_id, difficulty_id) không còn
  * được code hiện tại đọc/ghi — chỉ dùng role_id/difficulty_level_id/experience_level_id
- * (khớp với truy vấn thật ở app/api/interview/questions, app/api/interview/session/[id]).
+ * (khớp với app/api/interview/_lib/sessionQuestions, nơi buổi luyện cũ đọc lại câu hỏi).
  */
 export async function listInterviewQuestions(filters: {
   roleId?: string;
